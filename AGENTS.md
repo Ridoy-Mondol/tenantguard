@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## TenantGuard structure
+- Use TanStack Start file routes and the root shared shell; this is the supported host framework, not Next.js.
+- Keep presentation fixtures and session-only interactions in features/tenantguard, with future data-access contracts in services/tenantguard.ts; no UI action may imply an unconnected external operation succeeded.
+- Use organization-scoped selectors for fixture records and notes; frontend scoping demonstrates the UI, not a security boundary.
+- Keep all visual tokens and shared layout styles in src/styles.css; use reusable shadcn controls and leaf-specific head metadata.
