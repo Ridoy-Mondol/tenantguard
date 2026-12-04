@@ -1,4 +1,7 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
@@ -47,7 +50,7 @@ const navigation = [
 const publicPaths = ["/login", "/signup", "/forgot-password", "/reset-password", "/onboarding"];
 export function Brand() {
   return (
-    <Link to="/" className="brand">
+    <Link href="/" className="brand">
       <span className="brand-mark">
         <ShieldCheck />
       </span>
@@ -58,7 +61,7 @@ export function Brand() {
   );
 }
 export function AppShell({ children }: { children: ReactNode }) {
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const path = usePathname();
   const demo = useDemo();
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -122,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link to="/onboarding" onClick={() => setMobile(false)}>
+              <Link href="/onboarding" onClick={() => setMobile(false)}>
                 <Plus />
                 Create organization
               </Link>
@@ -134,7 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {navigation.map((item) => (
             <Link
               key={item.to}
-              to={item.to}
+              href={item.to}
               title={collapsed ? item.title : undefined}
               onClick={() => setMobile(false)}
               className={`nav-link ${title === item.title ? "active" : ""}`}
@@ -150,7 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="nav-section-label mt-8">Manage</div>
         <Link
-          to="/settings/profile"
+          href="/settings/profile"
           onClick={() => setMobile(false)}
           className={`nav-link ${title === "Settings" ? "active" : ""}`}
           title={collapsed ? "Settings" : undefined}
@@ -180,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <br />
               Room for your next chapter.
             </p>
-            <Link to="/billing" onClick={() => setMobile(false)} className="plan-link">
+            <Link href="/billing" onClick={() => setMobile(false)} className="plan-link">
               Explore Pro <ArrowUpRight className="size-3.5" />
             </Link>
           </div>
@@ -206,14 +209,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             <DropdownMenuContent side="top" className="w-56">
               <DropdownMenuLabel>Sample profile</DropdownMenuLabel>
               <DropdownMenuItem asChild>
-                <Link to="/settings/profile">
+                <Link href="/settings/profile">
                   <Settings />
                   Profile settings
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link to="/login">
+                <Link href="/login">
                   <LogIn />
                   View sign-in
                 </Link>
@@ -289,13 +292,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ) : (
                   <>
                     <DropdownMenuItem asChild>
-                      <Link to="/leads/$leadId" params={{ leadId: "lead-1" }} className="py-3">
+                      <Link href="/leads/lead-1" className="py-3">
                         <ContactRound />
                         Olivia Rhye was qualified
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link to="/security" className="py-3">
+                      <Link href="/security" className="py-3">
                         <ShieldCheck />
                         Security report is available
                       </Link>
@@ -310,7 +313,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </DropdownMenuContent>
             </DropdownMenu>
             <div className="hidden h-6 w-px bg-border sm:block" />
-            <Link to="/settings/profile" aria-label="Profile settings">
+            <Link href="/settings/profile" aria-label="Profile settings">
               <Avatar name={demo.profile.display_name} tone={2} />
             </Link>
           </div>
@@ -340,8 +343,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )
               .map((lead) => (
                 <Link
-                  to="/leads/$leadId"
-                  params={{ leadId: lead.id }}
+                  href={`/leads/${lead.id}`}
                   key={lead.id}
                   onClick={() => setSearchOpen(false)}
                   className="flex items-center gap-3 rounded-md p-3 hover:bg-muted"
@@ -376,7 +378,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               been connected. No real security tests have run.
             </p>
             <Button asChild variant="outline" onClick={() => setHelp(false)}>
-              <Link to="/security">
+              <Link href="/security">
                 <ShieldCheck />
                 View sample security report
               </Link>

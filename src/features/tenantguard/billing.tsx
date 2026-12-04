@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import { Check, X, ArrowUpRight, CreditCard, Sparkles, Download, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";

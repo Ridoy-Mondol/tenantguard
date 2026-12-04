@@ -1,4 +1,7 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
   Plus,
@@ -79,7 +82,7 @@ export function LeadsTable({ leads, compact = false }: { leads: Lead[]; compact?
             {leads.map((lead, index) => (
               <tr key={lead.id}>
                 <td>
-                  <Link to="/leads/$leadId" params={{ leadId: lead.id }} className="table-person">
+                  <Link href={`/leads/${lead.id}`} className="table-person">
                     <Avatar name={lead.name} tone={index} />
                     <span>
                       {lead.name}
@@ -109,13 +112,13 @@ export function LeadsTable({ leads, compact = false }: { leads: Lead[]; compact?
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem asChild>
-                        <Link to="/leads/$leadId" params={{ leadId: lead.id }}>
+                        <Link href={`/leads/${lead.id}`}>
                           <ArrowUpRight />
                           View lead
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
-                        <Link to="/leads/$leadId/edit" params={{ leadId: lead.id }}>
+                        <Link href={`/leads/${lead.id}/edit`}>
                           <Pencil />
                           Edit lead
                         </Link>
@@ -187,7 +190,7 @@ export function LeadsPage() {
           Export
         </Button>
         <Button asChild>
-          <Link to="/leads/new">
+          <Link href="/leads/new">
             <Plus />
             Add lead
           </Link>
@@ -231,7 +234,7 @@ export function LeadsPage() {
             }
           >
             <Button asChild>
-              <Link to="/leads/new">
+              <Link href="/leads/new">
                 <Plus />
                 Add lead
               </Link>
@@ -285,7 +288,7 @@ export function LeadsPage() {
 }
 export function LeadFormPage({ leadId }: { leadId?: string }) {
   const demo = useDemo();
-  const navigate = useNavigate();
+  const router = useRouter();
   const existing = leadId
     ? selectOrganizationLeads(demo.leads, demo.organizationId).find((lead) => lead.id === leadId)
     : undefined;
@@ -310,11 +313,11 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
     };
     demo.saveLead(lead);
     setSaving(false);
-    await navigate({ to: "/leads/$leadId", params: { leadId: lead.id } });
+    router.push(`/leads/${lead.id}`);
   }
   return (
     <>
-      <Link to="/leads" className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
+      <Link href="/leads" className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
         <ArrowLeft className="size-3.5" />
         Back to leads
       </Link>
@@ -375,7 +378,7 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
             </div>
             <div className="form-actions">
               <Button variant="outline" asChild>
-                <Link to="/leads">Cancel</Link>
+                <Link href="/leads">Cancel</Link>
               </Button>
               <LoadingButton loading={saving}>
                 {existing ? "Save changes" : "Add sample lead"}
@@ -395,7 +398,7 @@ function MissingLead() {
         description="This lead is unavailable in the selected sample organization."
       >
         <Button asChild variant="outline">
-          <Link to="/leads">
+          <Link href="/leads">
             <ArrowLeft />
             Back to leads
           </Link>
@@ -406,7 +409,7 @@ function MissingLead() {
 }
 export function LeadDetailPage({ leadId }: { leadId: string }) {
   const demo = useDemo();
-  const navigate = useNavigate();
+  const router = useRouter();
   const lead = selectOrganizationLeads(demo.leads, demo.organizationId).find(
     (item) => item.id === leadId,
   );
@@ -433,13 +436,13 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
   }
   return (
     <>
-      <Link to="/leads" className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
+      <Link href="/leads" className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
         <ArrowLeft className="size-3.5" />
         Back to leads
       </Link>
       <PageHeading title={lead.name} description={`${lead.company} · ${demo.organization.name}`}>
         <Button variant="outline" asChild>
-          <Link to="/leads/$leadId/edit" params={{ leadId }}>
+          <Link href={`/leads/${leadId}/edit`}>
             <Pencil />
             Edit lead
           </Link>
@@ -578,7 +581,7 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
         description={`Delete ${lead.name} and all associated sample notes?`}
         onConfirm={() => {
           demo.deleteLead(lead.id);
-          void navigate({ to: "/leads" });
+          router.push("/leads");
         }}
       />
       <ConfirmDialog

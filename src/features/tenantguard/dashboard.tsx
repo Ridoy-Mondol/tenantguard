@@ -1,4 +1,6 @@
-import { Link } from "@tanstack/react-router";
+"use client";
+
+import Link from "next/link";
 import { useState } from "react";
 import {
   Plus,
@@ -52,7 +54,7 @@ export function Dashboard() {
           </span>
         </Button>
         <Button asChild>
-          <Link to="/leads/new">
+          <Link href="/leads/new">
             <Plus />
             Add lead
           </Link>
@@ -183,7 +185,7 @@ export function Dashboard() {
                 );
               })}
             <Link
-              to="/leads"
+              href="/leads"
               className="mt-6 flex items-center justify-between border-t pt-4 text-xs font-medium text-primary"
             >
               View all leads <ArrowRight className="size-3.5" />
@@ -197,7 +199,7 @@ export function Dashboard() {
           description="Your latest connections, at a glance."
           action={
             <Button variant="ghost" asChild className="h-7 px-0 text-xs text-primary">
-              <Link to="/leads">
+              <Link href="/leads">
                 View all <ArrowUpRight className="!size-3.5" />
               </Link>
             </Button>
@@ -211,7 +213,7 @@ export function Dashboard() {
               description="Add your first lead to this sample workspace."
             >
               <Button asChild>
-                <Link to="/leads/new">
+                <Link href="/leads/new">
                   <Plus />
                   Add lead
                 </Link>
@@ -289,7 +291,7 @@ export function Dashboard() {
             )}
           </div>
           <Link
-            to="/team"
+            href="/team"
             className="flex items-center justify-center gap-2 border-t py-4 text-xs font-medium text-primary"
           >
             Meet your team <ArrowRight className="size-3.5" />
@@ -305,7 +307,7 @@ export function Dashboard() {
           </p>
         </div>
         <Button variant="ghost" asChild className="h-8 px-0 text-xs text-success">
-          <Link to="/security">
+          <Link href="/security">
             View security report <ArrowUpRight className="!size-3.5" />
           </Link>
         </Button>
@@ -317,7 +319,7 @@ export function Dashboard() {
         </span>
         <span className="hidden sm:inline">·</span>
         <span>Make room for more with Pro.</span>
-        <Link to="/billing" className="ml-auto flex items-center gap-1 text-primary">
+        <Link href="/billing" className="ml-auto flex items-center gap-1 text-primary">
           Explore plans <ArrowRight className="size-3" />
         </Link>
       </div>

@@ -1,4 +1,7 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import {
   Camera,
@@ -31,7 +34,7 @@ import { PasswordInput } from "./auth";
 import { useDemo } from "./demo-store";
 import { pendingIntegrations } from "@/services/tenantguard";
 export function SettingsTabs() {
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const path = usePathname();
   return (
     <nav className="settings-tabs" aria-label="Settings sections">
       {(
@@ -41,7 +44,7 @@ export function SettingsTabs() {
           { to: "/settings/account", label: "Account & security" },
         ] as const
       ).map((item) => (
-        <Link key={item.to} to={item.to} className={path === item.to ? "active" : ""}>
+        <Link key={item.to} href={item.to} className={path === item.to ? "active" : ""}>
           {item.label}
         </Link>
       ))}

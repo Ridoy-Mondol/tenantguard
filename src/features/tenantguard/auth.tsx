@@ -1,4 +1,6 @@
-import { Link } from "@tanstack/react-router";
+"use client";
+
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Eye,
@@ -156,7 +158,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       </aside>
       <main className="auth-form-area">
         <div className="auth-form">
-          <Link to="/" className="mb-10 flex items-center gap-2 text-xs text-muted-foreground">
+          <Link href="/" className="mb-10 flex items-center gap-2 text-xs text-muted-foreground">
             <ArrowLeft className="size-3.5" />
             Back to sample workspace
           </Link>
@@ -221,7 +223,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </Field>
             )}
             {mode === "login" && (
-              <Link to="/forgot-password" className="self-end text-xs font-medium text-primary">
+              <Link href="/forgot-password" className="self-end text-xs font-medium text-primary">
                 Forgot password?
               </Link>
             )}
@@ -245,19 +247,19 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
             {mode === "login" ? (
               <>
                 New to TenantGuard?{" "}
-                <Link to="/signup" className="font-medium text-primary">
+                <Link href="/signup" className="font-medium text-primary">
                   Create an account
                 </Link>
               </>
             ) : mode === "signup" ? (
               <>
                 Already have an account?{" "}
-                <Link to="/login" className="font-medium text-primary">
+                <Link href="/login" className="font-medium text-primary">
                   Sign in
                 </Link>
               </>
             ) : (
-              <Link to="/login" className="flex items-center justify-center gap-2 text-primary">
+              <Link href="/login" className="flex items-center justify-center gap-2 text-primary">
                 <ArrowLeft className="size-3.5" />
                 Back to sign in
               </Link>
@@ -301,7 +303,7 @@ export function OnboardingPage() {
         <div className="text-foreground">
           <Brand />
         </div>
-        <Link to="/" className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Link href="/" className="flex items-center gap-2 text-xs text-muted-foreground">
           Sample workspace <ArrowUpRight className="size-3.5" />
         </Link>
       </header>
@@ -323,7 +325,7 @@ export function OnboardingPage() {
                 </SampleNotice>
               </div>
               <Button asChild className="w-full">
-                <Link to="/">
+                <Link href="/">
                   Continue to dashboard <ArrowUpRight />
                 </Link>
               </Button>
