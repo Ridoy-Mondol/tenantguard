@@ -85,10 +85,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "TenantGuard" },
-      { name: "description", content: "Your customer relationships. Your workspace. TenantGuard CRM." },
+      {
+        name: "description",
+        content: "Your customer relationships. Your workspace. TenantGuard CRM.",
+      },
       { name: "author", content: "TenantGuard" },
       { property: "og:title", content: "TenantGuard" },
-      { property: "og:description", content: "Organization-first CRM for leads, teams, and private notes." },
+      {
+        property: "og:description",
+        content: "Organization-first CRM for leads, teams, and private notes.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -98,7 +104,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -128,7 +137,9 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <DemoProvider>
-        <AppShell><Outlet /></AppShell>
+        <AppShell>
+          <Outlet />
+        </AppShell>
         <Toaster position="bottom-right" />
       </DemoProvider>
     </QueryClientProvider>

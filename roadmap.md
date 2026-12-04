@@ -1,6 +1,6 @@
 # TenantGuard frontend
-- [ ] Shared design system, navigation, sample data, and integration contracts
-- [ ] Dashboard and lead management, including private notes
-- [ ] Team, billing, and security report
-- [ ] Authentication interfaces, onboarding, and settings
-- [ ] Responsive and interaction verification, tests, and delivery
+- [x] Shared design system, navigation, sample data, and integration contracts
+- [x] Dashboard and lead management, including private notes
+- [x] Team, billing, and security report
+- [x] Authentication interfaces, onboarding, and settings
+- [x] Responsive and interaction verification, tests, and delivery
