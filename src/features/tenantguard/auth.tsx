@@ -297,7 +297,7 @@ export function OnboardingPage() {
   }
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex items-center justify-between border-b bg-card px-6">
+      <header className="flex flex-wrap items-center justify-between border-b bg-card px-4 pb-4 sm:px-6 sm:pb-0">
         <div className="text-foreground">
           <Brand />
         </div>
