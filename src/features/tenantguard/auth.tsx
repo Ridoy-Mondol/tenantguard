@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -20,8 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, LoadingButton, Panel, SampleNotice, usePendingAction } from "./shared";
-import { pendingIntegrations } from "@/services/tenantguard";
-import { useDemo } from "./demo-store";
+// import { pendingIntegrations } from "@/services/tenantguard";
 import { Brand } from "./app-shell";
 export type AuthMode = "login" | "signup" | "forgot" | "reset";
 export function PasswordInput({
@@ -67,19 +68,49 @@ export function PasswordInput({
     </div>
   );
 }
+
 export function AuthPage({ mode }: { mode: AuthMode }) {
+  const router = useRouter();
+  const supabase = createClient();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [validation, setValidation] = useState("");
+  const [notice, setNotice] = useState("");
   const [recovery, setRecovery] = useState(false);
+
   const pending = usePendingAction();
+
+  // Verify that a valid recovery session exists before allowing a password change.
   useEffect(() => {
-    if (mode === "reset") {
-      const hash = new URLSearchParams(window.location.hash.slice(1));
-      setRecovery(hash.get("type") === "recovery");
+    if (mode !== "reset") return;
+
+    let active = true;
+
+    async function checkRecoverySession() {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (!active) return;
+
+      if (error || !data.session) {
+        setRecovery(false);
+        setValidation(
+          "Your password recovery session is invalid or has expired. Request a new reset link.",
+        );
+        return;
+      }
+
+      setRecovery(true);
     }
-  }, [mode]);
+
+    void checkRecoverySession();
+
+    return () => {
+      active = false;
+    };
+  }, [mode, supabase]);
+
   const content = {
     login: {
       title: "Welcome back",
@@ -93,8 +124,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     },
     forgot: {
       title: "Forgot your password?",
-      description:
-        "Enter your email and we’ll send a password reset link when email recovery is connected.",
+      description: "Enter your email and we’ll send you a password reset link.",
       submit: "Send reset link",
     },
     reset: {
@@ -103,23 +133,101 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       submit: "Reset password",
     },
   }[mode];
-  function submit(e: FormEvent) {
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setValidation("");
+    setNotice("");
+
     if ((mode === "signup" || mode === "reset") && password !== confirm) {
       setValidation("Your passwords do not match. Please try again.");
       return;
     }
-    void pending.run(() =>
-      mode === "login"
-        ? pendingIntegrations.signIn(email, password)
-        : mode === "signup"
-          ? pendingIntegrations.signUp(email, password)
-          : mode === "forgot"
-            ? pendingIntegrations.resetPassword(email)
-            : pendingIntegrations.updatePassword(password),
-    );
+
+    if (mode === "reset" && !recovery) {
+      setValidation("Your recovery session is invalid. Request a new password reset link.");
+      return;
+    }
+
+    await pending.run(async () => {
+      if (mode === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+          },
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          router.replace("/onboarding");
+          router.refresh();
+          return;
+        }
+
+        setNotice(
+          "Your account has been created. Check your email for a confirmation link before signing in.",
+        );
+        return;
+      }
+
+      if (mode === "login") {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+
+        if (error) throw error;
+
+        router.replace("/onboarding");
+        router.refresh();
+        return;
+      }
+
+      if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+        });
+
+        if (error) throw error;
+
+        setNotice(
+          "If an account exists for this email, a password reset link has been sent. Please check your inbox.",
+        );
+        return;
+      }
+
+      if (mode === "reset") {
+        const { error } = await supabase.auth.updateUser({ password });
+
+        if (error) throw error;
+
+        await supabase.auth.signOut();
+
+        router.replace("/login");
+        router.refresh();
+      }
+    });
   }
+
+  async function googleSignIn() {
+    setValidation("");
+    setNotice("");
+
+    await pending.run(async () => {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+        },
+      });
+
+      if (error) throw error;
+    });
+  }
+
   return (
     <div className="auth-shell">
       <aside className="auth-story">
@@ -156,30 +264,37 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         </div>
         <p className="pb-6 text-[11px] text-sidebar-muted">© 2026 TenantGuard</p>
       </aside>
+
       <main className="auth-form-area">
         <div className="auth-form">
           <Link href="/" className="mb-10 flex items-center gap-2 text-xs text-muted-foreground">
             <ArrowLeft className="size-3.5" />
             Back to sample workspace
           </Link>
+
           <div className="mb-5 text-primary">
             <ShieldCheck className="size-8" />
           </div>
+
           <h1>{content.title}</h1>
           <p>{content.description}</p>
+
           {(mode === "login" || mode === "signup") && (
             <>
               <Button
                 variant="outline"
                 className="mt-7 h-10 w-full"
                 disabled={pending.loading}
-                onClick={() => void pending.run(() => pendingIntegrations.googleSignIn())}
+                onClick={() => void googleSignIn()}
+                type="button"
               >
-                <span className="text-base font-bold text-primary">G</span>Continue with Google
+                <span className="text-base font-bold text-primary">G</span>
+                Continue with Google
               </Button>
               <div className="auth-divider">or continue with email</div>
             </>
           )}
+
           <form onSubmit={submit} className={mode === "login" || mode === "signup" ? "!mt-0" : ""}>
             {mode !== "reset" && (
               <Field label="Email address" htmlFor="auth-email">
@@ -195,6 +310,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 />
               </Field>
             )}
+
             {mode !== "forgot" && (
               <Field
                 label={mode === "reset" ? "New password" : "Password"}
@@ -211,6 +327,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 />
               </Field>
             )}
+
             {(mode === "signup" || mode === "reset") && (
               <Field label="Confirm password" htmlFor="auth-confirm">
                 <PasswordInput
@@ -222,27 +339,38 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 />
               </Field>
             )}
+
             {mode === "login" && (
               <Link href="/forgot-password" className="self-end text-xs font-medium text-primary">
                 Forgot password?
               </Link>
             )}
+
             {mode === "reset" && !recovery && (
               <div className="sample-notice">
                 <Mail className="size-4 shrink-0" />
                 <span>
-                  No recovery link is active. Request a valid password reset link before changing
-                  your password.
+                  No valid recovery session is active. Request a new password reset link before
+                  changing your password.
                 </span>
               </div>
             )}
+
             {(pending.error || validation) && (
               <p className="form-error" role="alert">
                 {validation || pending.error}
               </p>
             )}
+
+            {notice && (
+              <p className="text-sm text-success" role="status">
+                {notice}
+              </p>
+            )}
+
             <LoadingButton loading={pending.loading}>{content.submit}</LoadingButton>
           </form>
+
           <div className="mt-6 text-center text-xs text-muted-foreground">
             {mode === "login" ? (
               <>
@@ -265,10 +393,11 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </Link>
             )}
           </div>
+
           <div className="mt-8">
             <SampleNotice>
-              Authentication is not connected. No sign-in, signup, Google OAuth, or recovery email
-              will be completed in this preview.
+              Authentication is connected to your Supabase project. Email confirmation and recovery
+              depend on your Supabase Auth configuration.
             </SampleNotice>
           </div>
         </div>
@@ -276,27 +405,80 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     </div>
   );
 }
+
 export function OnboardingPage() {
-  const demo = useDemo();
+  const router = useRouter();
+
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [createdOrganizationName, setCreatedOrganizationName] = useState("");
+
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState(false);
   const [error, setError] = useState("");
-  async function submit(e: FormEvent) {
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    if (demo.organizations.some((org) => org.slug === slug)) {
-      setError("This URL identifier is already used by a sample organization.");
+
+    const organizationName = name.trim();
+    const organizationSlug = slug.trim().toLowerCase();
+    const organizationDescription = description.trim();
+
+    if (!organizationName || !organizationSlug) {
+      setError("Please provide an organization name and URL identifier.");
       return;
     }
+
     setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    demo.createOrganization({ name: name.trim(), slug, description: description.trim() });
-    setSaving(false);
-    setCreated(true);
+
+    try {
+      const supabase = createClient();
+
+      // 1. Verify the authenticated user.
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      // 2. Create the organization.
+      const { error: insertError } = await supabase.from("organizations").insert({
+        name: organizationName,
+        slug: organizationSlug,
+        description: organizationDescription || null,
+        created_by: user.id,
+      });
+
+      if (insertError) {
+        if (insertError.code === "23505") {
+          throw new Error("This organization URL is already taken.");
+        }
+
+        if (insertError.code === "42501") {
+          throw new Error(
+            "You don't have permission to create this organization. Please sign in again.",
+          );
+        }
+
+        throw new Error("Unable to create your organization. Please try again.");
+      }
+
+      // 3. Save the successful result in the UI.
+      setCreatedOrganizationName(organizationName);
+      setCreated(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
+
   return (
     <div className="min-h-screen bg-background">
       <header className="flex flex-wrap items-center justify-between border-b bg-card px-4 pb-4 sm:px-6 sm:pb-0">
@@ -304,7 +486,7 @@ export function OnboardingPage() {
           <Brand />
         </div>
         <Link href="/" className="flex items-center gap-2 text-xs text-muted-foreground">
-          Sample workspace <ArrowUpRight className="size-3.5" />
+          workspace <ArrowUpRight className="size-3.5" />
         </Link>
       </header>
       <main className="onboarding-wrap">
@@ -314,16 +496,12 @@ export function OnboardingPage() {
               <span className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-success-soft text-success">
                 <CheckCircle2 className="size-8" />
               </span>
-              <h1 className="text-2xl font-semibold">Your sample workspace is ready</h1>
+              <h1 className="text-2xl font-semibold">Your workspace is ready</h1>
               <p className="mt-3 text-sm text-muted-foreground">
-                Welcome to {demo.organization.name}. You’re its sample Admin.
+                Welcome to {createdOrganizationName}. You’re its administrator.
               </p>
-              <div className="my-6 text-left">
-                <SampleNotice>
-                  This organization and its admin membership exist only in this preview session. No
-                  organization was created in a database.
-                </SampleNotice>
-              </div>
+              {/* <div className="my-6 text-left">
+              </div> */}
               <Button asChild className="w-full">
                 <Link href="/">
                   Continue to dashboard <ArrowUpRight />
@@ -402,12 +580,8 @@ export function OnboardingPage() {
                     {error}
                   </p>
                 )}
-                <SampleNotice>
-                  Organization creation is a sample-only interaction. No real account or membership
-                  is required.
-                </SampleNotice>
                 <div className="flex justify-end">
-                  <LoadingButton loading={saving}>Create sample organization</LoadingButton>
+                  <LoadingButton loading={saving}>Create organization</LoadingButton>
                 </div>
               </form>
             </Panel>
