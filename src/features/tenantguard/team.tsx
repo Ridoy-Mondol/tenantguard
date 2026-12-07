@@ -1,26 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import {
-  UserPlus,
-  Users,
-  ShieldCheck,
-  MoreHorizontal,
-  Trash2,
-  Mail,
-  Clock,
-  Check,
-  Crown,
-} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Users, ShieldCheck, MoreHorizontal, Trash2, Mail, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -33,77 +15,267 @@ import {
   Metric,
   Avatar,
   Status,
-  Choice,
-  Field,
   SearchInput,
   ConfirmDialog,
   EmptyState,
-  SampleNotice,
   LoadingButton,
   formatDate,
+  Choice,
 } from "./shared";
-import { useDemo } from "./demo-store";
-import { canManageMembers, type Role, type OrganizationMember } from "./types";
+import { createClient } from "@/lib/supabase/client";
+import { useOrganization } from "./organization-store";
+
+type TeamRole = "Admin" | "Member";
+
+interface TeamMember {
+  id: string;
+  organization_id: string;
+  profile_id: string;
+  name: string;
+  email: string;
+  role: TeamRole;
+  status: "Active";
+  joined_at: string;
+}
+
 export function TeamPage() {
-  const demo = useDemo();
-  const [query, setQuery] = useState("");
-  const [invite, setInvite] = useState(false);
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("Member");
-  const [saving, setSaving] = useState(false);
+  const [supabase] = useState(() => createClient());
+
+  const {
+    currentOrganization,
+    currentOrganizationId,
+    currentRole,
+    loading: organizationLoading,
+  } = useOrganization();
+
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [previewRole, setPreviewRole] = useState<TeamRole | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [remove, setRemove] = useState<OrganizationMember | null>(null);
+  const [query, setQuery] = useState("");
   const [tab, setTab] = useState("Members");
-  const admin = canManageMembers(demo.role);
-  const members = demo.members.filter((member) => member.organization_id === demo.organizationId);
-  const invites = demo.invitations.filter((item) => item.organization_id === demo.organizationId);
+  const [remove, setRemove] = useState<TeamMember | null>(null);
+  const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const displayedRole = previewRole ?? currentRole;
+  const admin = displayedRole === "Admin";
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchMembers() {
+      if (!currentOrganizationId) {
+        if (active) {
+          setMembers([]);
+          setLoading(false);
+        }
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (authError || !user) {
+        setError("Unable to identify your authenticated account.");
+        setMembers([]);
+        setCurrentUserId(null);
+        setLoading(false);
+        return;
+      }
+
+      setCurrentUserId(user.id);
+
+      const { data: memberships, error: membersError } = await supabase
+        .from("organization_members")
+        .select("id, organization_id, user_id, role, joined_at")
+        .eq("organization_id", currentOrganizationId)
+        .order("joined_at", { ascending: true });
+
+      if (!active) return;
+
+      if (membersError) {
+        console.error("Failed to fetch team members:", membersError);
+        setError("Unable to load team members. Please try again.");
+        setMembers([]);
+        setLoading(false);
+        return;
+      }
+
+      const userIds = [...new Set((memberships ?? []).map((item) => item.user_id))];
+
+      let profiles: {
+        id: string;
+        email: string | null;
+        full_name: string | null;
+        avatar_url: string | null;
+      }[] = [];
+
+      if (userIds.length > 0) {
+        const { data: profileData, error: profilesError } = await supabase
+          .from("profiles")
+          .select("id, email, full_name, avatar_url")
+          .in("id", userIds);
+
+        if (!active) return;
+
+        if (profilesError) {
+          console.error("Failed to fetch team profiles:", profilesError);
+          setError("Unable to load team member profiles. Please try again.");
+          setMembers([]);
+          setLoading(false);
+          return;
+        }
+
+        profiles = profileData ?? [];
+      }
+
+      if (!active) return;
+
+      const profileMap = new Map(profiles.map((profile) => [profile.id, profile]));
+
+      const formattedMembers: TeamMember[] = (memberships ?? []).map((membership) => {
+        const profile = profileMap.get(membership.user_id);
+
+        return {
+          id: membership.id,
+          organization_id: membership.organization_id,
+          profile_id: membership.user_id,
+          name: profile?.full_name || profile?.email || "Team member",
+          email: profile?.email || "No email available",
+          role: membership.role === "admin" ? "Admin" : "Member",
+          status: "Active",
+          joined_at: membership.joined_at,
+        };
+      });
+
+      setMembers(formattedMembers);
+      setLoading(false);
+    }
+
+    if (!organizationLoading) {
+      void fetchMembers();
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [currentOrganizationId, organizationLoading, refreshKey, supabase]);
+
+  async function changeMemberRole(member: TeamMember) {
+    if (!currentOrganizationId || !admin || member.profile_id === currentUserId) {
+      return;
+    }
+
+    setError("");
+    setSavingMemberId(member.id);
+
+    const newRole = member.role === "Admin" ? "member" : "admin";
+
+    const { error: roleError } = await supabase.rpc("change_org_member_role", {
+      _organization_id: currentOrganizationId,
+      _user_id: member.profile_id,
+      _new_role: newRole,
+    });
+
+    if (roleError) {
+      console.error("Failed to change member role:", roleError);
+      setError(roleError.message || "Unable to change this member's role.");
+      setSavingMemberId(null);
+      return;
+    }
+
+    setSavingMemberId(null);
+    setRefreshKey((value) => value + 1);
+  }
+
+  async function removeMember() {
+    if (!remove || !currentOrganizationId || !admin) return;
+
+    setRemoving(true);
+    setError("");
+
+    const { data, error: removeError } = await supabase
+      .from("organization_members")
+      .delete()
+      .eq("id", remove.id)
+      .eq("organization_id", currentOrganizationId)
+      .eq("role", "member")
+      .select("id")
+      .maybeSingle();
+
+    if (removeError || !data) {
+      console.error("Failed to remove team member:", removeError);
+      setError(
+        removeError?.message ||
+          "Unable to remove this member. Check your permissions and try again.",
+      );
+      setRemoving(false);
+      setRemove(null);
+      return;
+    }
+
+    setRemoving(false);
+    setRemove(null);
+    setRefreshKey((value) => value + 1);
+  }
+
   const filtered = members.filter((member) =>
     `${member.name} ${member.email}`.toLowerCase().includes(query.toLowerCase()),
   );
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    if (
-      members.some((member) => member.email.toLowerCase() === email.toLowerCase()) ||
-      invites.some((item) => item.email.toLowerCase() === email.toLowerCase())
-    ) {
-      setError("This email is already a member or has a pending invitation.");
-      return;
-    }
-    setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    demo.inviteMember(email.trim(), role);
-    setSaving(false);
-    setInvite(false);
-    setEmail("");
-    setTab("Invitations");
-  }
+
+  const adminCount = members.filter((member) => member.role === "Admin").length;
+
   return (
     <>
       <PageHeading
         title="Team members"
-        description={`Good things happen together. Manage your ${demo.organization.name} team.`}
+        description={`Good things happen together. Manage your ${
+          currentOrganization?.name ?? "organization"
+        } team.`}
       >
         {admin && (
-          <Button onClick={() => setInvite(true)}>
+          <Button
+            onClick={() => {
+              setError(
+                "Team invitations are not available yet. The secure invitation flow is coming next.",
+              );
+            }}
+          >
             <UserPlus />
             Invite member
           </Button>
         )}
       </PageHeading>
+
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <SampleNotice />
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
           <span>Preview role</span>
           <Choice
-            value={demo.role}
+            value={previewRole ?? currentRole ?? "Member"}
             label="Preview role"
-            onChange={(value) => demo.setRole(value as Role)}
+            onChange={(value) => setPreviewRole(value as TeamRole)}
             options={["Admin", "Member"]}
             className="w-28 bg-card"
           />
         </div>
+
+        {previewRole && (
+          <Button variant="ghost" size="sm" onClick={() => setPreviewRole(null)}>
+            Reset preview
+          </Button>
+        )}
       </div>
+
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Metric
           label="Total members"
@@ -113,23 +285,31 @@ export function TeamPage() {
         />
         <Metric
           label="Administrators"
-          value={members.filter((m) => m.role === "Admin").length}
+          value={adminCount}
           icon={<ShieldCheck />}
-          detail="Manage members and invitations"
+          detail="Manage members and roles"
         />
         <Metric
           label="Pending invitations"
-          value={invites.length}
+          value={0}
           icon={<Mail />}
-          detail="Sample only · no emails sent"
+          detail="Invitation flow not connected yet"
         />
       </div>
+
       {!admin && (
         <div className="mb-5 sample-notice">
           <ShieldCheck className="size-4" />
-          Member view · Only organization admins can invite, remove, or change roles.
+          Member view · Only organization admins can manage team roles and members.
         </div>
       )}
+
+      {error && (
+        <div role="alert" className="form-error mb-5">
+          {error}
+        </div>
+      )}
+
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex gap-1 rounded-md border bg-card p-1">
           {["Members", "Invitations"].map((value) => (
@@ -137,24 +317,33 @@ export function TeamPage() {
               key={value}
               variant={tab === value ? "secondary" : "ghost"}
               size="sm"
-              onClick={() => setTab(value)}
+              onClick={() => {
+                setTab(value);
+                setQuery("");
+              }}
             >
               {value}
               <span className="text-[10px] text-muted-foreground">
-                {value === "Members" ? members.length : invites.length}
+                {value === "Members" ? members.length : 0}
               </span>
             </Button>
           ))}
         </div>
+
         <SearchInput
           value={query}
           onChange={setQuery}
           placeholder={tab === "Members" ? "Search team members..." : "Search invitations..."}
         />
       </div>
+
       <Panel>
         {tab === "Members" ? (
-          filtered.length ? (
+          loading || organizationLoading ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              Loading team members...
+            </div>
+          ) : filtered.length ? (
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
@@ -176,7 +365,7 @@ export function TeamPage() {
                           <Avatar name={member.name} tone={i} />
                           <span>
                             {member.name}
-                            {member.profile_id === demo.profile.id && (
+                            {member.profile_id === currentUserId && (
                               <span className="ml-2 text-[10px] font-normal text-muted-foreground">
                                 You
                               </span>
@@ -193,39 +382,41 @@ export function TeamPage() {
                       </td>
                       <td className="text-muted-foreground">{formatDate(member.joined_at)}</td>
                       <td>
-                        {admin && member.profile_id !== demo.profile.id && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Actions for ${member.name}`}
-                              >
-                                <MoreHorizontal />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  demo.changeRole(
-                                    member.id,
-                                    member.role === "Admin" ? "Member" : "Admin",
-                                  )
-                                }
-                              >
-                                <ShieldCheck />
-                                Make {member.role === "Admin" ? "Member" : "Admin"}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => setRemove(member)}
-                              >
-                                <Trash2 />
-                                Remove member
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
+                        {admin &&
+                          member.profile_id !== currentUserId &&
+                          (member.role === "Member" || member.role === "Admin") && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Actions for ${member.name}`}
+                                  disabled={savingMemberId === member.id}
+                                >
+                                  <MoreHorizontal />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  disabled={savingMemberId === member.id}
+                                  onClick={() => void changeMemberRole(member)}
+                                >
+                                  <ShieldCheck />
+                                  Make {member.role === "Admin" ? "Member" : "Admin"}
+                                </DropdownMenuItem>
+
+                                {member.role === "Member" && (
+                                  <DropdownMenuItem
+                                    className="text-destructive"
+                                    onClick={() => setRemove(member)}
+                                  >
+                                    <Trash2 />
+                                    Remove member
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                       </td>
                     </tr>
                   ))}
@@ -234,146 +425,46 @@ export function TeamPage() {
             </div>
           ) : (
             <EmptyState
-              title={query ? "No matching members" : "Just you, for now"}
+              title={query ? "No matching members" : "No team members found"}
               description={
                 query
                   ? "Try a different name or email."
-                  : "Invite a teammate to start working together."
+                  : "There are no members in this organization."
               }
-            >
-              {admin && (
-                <Button onClick={() => setInvite(true)}>
-                  <UserPlus />
-                  Invite member
-                </Button>
-              )}
-            </EmptyState>
+            />
           )
-        ) : invites.filter((item) => item.email.toLowerCase().includes(query.toLowerCase()))
-            .length ? (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Email address</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {invites
-                  .filter((item) => item.email.toLowerCase().includes(query.toLowerCase()))
-                  .map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.email}</td>
-                      <td>
-                        <Status value={item.role} />
-                      </td>
-                      <td>
-                        <Status value={item.status} />
-                      </td>
-                      <td>
-                        {admin && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive"
-                            onClick={() => demo.cancelInvitation(item.id)}
-                          >
-                            Cancel invitation
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
         ) : (
           <EmptyState
             icon={<Mail />}
-            title="No pending invitations"
-            description="Your invitation list is all caught up."
-          >
-            {admin && (
-              <Button variant="outline" onClick={() => setInvite(true)}>
-                <UserPlus />
-                Invite a teammate
-              </Button>
-            )}
-          </EmptyState>
+            title="Invitations are not connected yet"
+            description="Team invitations will be available after the secure invitation flow is implemented."
+          />
         )}
+
         <div className="table-footer">
           <span>
-            {tab === "Members" ? members.length : invites.length} {tab.toLowerCase()} in{" "}
-            {demo.organization.name}
+            {tab === "Members" ? members.length : 0} {tab.toLowerCase()} in{" "}
+            {currentOrganization?.name ?? "this organization"}
           </span>
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="size-3" />
-            Organization-scoped sample data
+            Live organization data
           </span>
         </div>
       </Panel>
-      <Dialog open={invite} onOpenChange={setInvite}>
-        <DialogContent className="w-[calc(100%-32px)] rounded-lg">
-          <DialogTitle>Invite a team member</DialogTitle>
-          <DialogDescription>
-            Bring someone into your {demo.organization.name} workspace.
-          </DialogDescription>
-          <form onSubmit={submit} className="space-y-5">
-            <Field label="Email address" htmlFor="invite-email">
-              <Input
-                id="invite-email"
-                type="email"
-                required
-                placeholder="colleague@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </Field>
-            <Field label="Organization role" htmlFor="invite-role">
-              <Choice
-                label="Invitation role"
-                value={role}
-                onChange={(value) => setRole(value as Role)}
-                options={["Member", "Admin"]}
-              />
-            </Field>
-            <div className="rounded-md bg-muted p-4 text-xs leading-relaxed text-muted-foreground">
-              {role === "Admin"
-                ? "Admins can manage organization settings, teammates, and invitations."
-                : "Members can work with organization leads and private notes. They cannot manage the team."}
-            </div>
-            {error && (
-              <p role="alert" className="form-error">
-                {error}
-              </p>
-            )}
-            <SampleNotice>
-              No invitation email will be sent. This only creates a sample invitation.
-            </SampleNotice>
-            <DialogFooter>
-              <Button variant="outline" type="button" onClick={() => setInvite(false)}>
-                Cancel
-              </Button>
-              <LoadingButton loading={saving}>Add sample invitation</LoadingButton>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+
       <ConfirmDialog
         open={!!remove}
         onOpenChange={(open) => {
-          if (!open) setRemove(null);
+          if (!open && !removing) setRemove(null);
         }}
         title="Remove team member?"
-        description={`Remove ${remove?.name ?? "this teammate"} from the sample organization? In the connected application, removed members should immediately lose organization access.`}
-        action="Remove member"
+        description={`Remove ${
+          remove?.name ?? "this teammate"
+        } from this organization? They will immediately lose access to this organization's data.`}
+        action={removing ? "Removing..." : "Remove member"}
         onConfirm={() => {
-          if (remove) demo.removeMember(remove.id);
+          void removeMember();
         }}
       />
     </>
