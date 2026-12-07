@@ -50,6 +50,9 @@ import {
   formatDate,
   LoadingButton,
 } from "./shared";
+import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
+import { useOrganization } from "./organization-store";
 import { useDemo } from "./demo-store";
 import {
   leadStatuses,
@@ -59,6 +62,7 @@ import {
   type LeadStatus,
   type LeadNote,
 } from "./types";
+
 export function LeadsTable({ leads, compact = false }: { leads: Lead[]; compact?: boolean }) {
   const demo = useDemo();
   const [remove, setRemove] = useState<Lead | null>(null);
@@ -152,6 +156,7 @@ export function LeadsTable({ leads, compact = false }: { leads: Lead[]; compact?
     </>
   );
 }
+
 export function exportSampleLeads(leads: Lead[]) {
   const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
   const csv = [
@@ -167,6 +172,7 @@ export function exportSampleLeads(leads: Lead[]) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
 export function LeadsPage() {
   const demo = useDemo();
   const [query, setQuery] = useState("");
@@ -286,45 +292,138 @@ export function LeadsPage() {
     </>
   );
 }
+
 export function LeadFormPage({ leadId }: { leadId?: string }) {
-  const demo = useDemo();
   const router = useRouter();
-  const existing = leadId
-    ? selectOrganizationLeads(demo.leads, demo.organizationId).find((lead) => lead.id === leadId)
-    : undefined;
-  const [name, setName] = useState(existing?.name ?? "");
-  const [email, setEmail] = useState(existing?.email ?? "");
-  const [company, setCompany] = useState(existing?.company ?? "");
-  const [status, setStatus] = useState<LeadStatus>(existing?.status ?? "New");
+  const {
+    currentOrganization,
+    currentOrganizationId,
+    currentRole,
+    loading: organizationLoading,
+  } = useOrganization();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [company, setCompany] = useState("");
+  const [status, setStatus] = useState<LeadStatus>("New");
   const [saving, setSaving] = useState(false);
-  if (leadId && !existing) return <MissingLead />;
-  async function submit(e: FormEvent) {
+  const [error, setError] = useState("");
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setError("");
+
+    if (!currentOrganizationId || !currentOrganization) {
+      setError("Please select an organization before adding a lead.");
+      return;
+    }
+
+    if (currentRole !== "Admin" && currentRole !== "Member") {
+      setError("You don't have permission to add a lead to this organization.");
+      return;
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
     setSaving(true);
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    const lead: Lead = {
-      id: existing?.id ?? crypto.randomUUID(),
-      organization_id: demo.organizationId,
-      name: name.trim(),
-      email: email.trim(),
-      company: company.trim(),
-      status,
-      created_at: existing?.created_at ?? new Date().toISOString(),
-    };
-    demo.saveLead(lead);
-    setSaving(false);
-    router.push(`/leads/${lead.id}`);
+
+    try {
+      const supabase = createClient();
+
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      // Check whether this email already exists in this organization.
+      const { data: existingLead, error: duplicateCheckError } = await supabase
+        .from("leads")
+        .select("id")
+        .eq("organization_id", currentOrganizationId)
+        .ilike("email", normalizedEmail)
+        .limit(1)
+        .maybeSingle();
+
+      if (duplicateCheckError) {
+        throw new Error("Unable to validate the lead email. Please try again.");
+      }
+
+      if (existingLead) {
+        setError("A lead with this email address already exists in this organization.");
+        return;
+      }
+
+      // Insert the new lead.
+      const { error: insertError } = await supabase.from("leads").insert({
+        organization_id: currentOrganizationId,
+        name: name.trim(),
+        email: normalizedEmail,
+        company: company.trim(),
+        status: status.toLowerCase() as "new" | "contacted" | "qualified" | "converted" | "lost",
+        created_by: user.id,
+      });
+
+      if (insertError) {
+        console.error("Lead creation failed:", insertError);
+
+        // Handles simultaneous submissions and database unique violations.
+        if (insertError.code === "23505") {
+          throw new Error("A lead with this email address already exists in this organization.");
+        }
+
+        if (insertError.code === "42501") {
+          throw new Error("You don't have permission to add a lead to this organization.");
+        }
+
+        throw new Error("Unable to create the lead. Please try again.");
+      }
+
+      toast.success("Lead created successfully.");
+      router.push("/leads");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
+
+  if (organizationLoading) {
+    return (
+      <Panel>
+        <p className="p-6 text-sm text-muted-foreground">Loading organization...</p>
+      </Panel>
+    );
+  }
+
+  if (!currentOrganizationId || !currentOrganization) {
+    return (
+      <Panel>
+        <EmptyState
+          title="No organization selected"
+          description="Select an organization before adding a lead."
+        />
+      </Panel>
+    );
+  }
+
   return (
     <>
       <Link href="/leads" className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
         <ArrowLeft className="size-3.5" />
         Back to leads
       </Link>
+
       <PageHeading
-        title={existing ? "Edit lead" : "Add a new lead"}
-        description={`Build your pipeline in ${demo.organization.name}.`}
+        title="Add a new lead"
+        description={`Build your pipeline in ${currentOrganization.name}.`}
       />
+
       <div className="max-w-3xl">
         <Panel
           title="Lead information"
@@ -342,6 +441,7 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
                   placeholder="e.g. Jamie Parker"
                 />
               </Field>
+
               <Field label="Email address" htmlFor="lead-email">
                 <Input
                   id="lead-email"
@@ -352,6 +452,7 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
                   placeholder="jamie@company.com"
                 />
               </Field>
+
               <Field label="Company" htmlFor="lead-company">
                 <Input
                   id="lead-company"
@@ -362,27 +463,33 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
                   placeholder="Company name"
                 />
               </Field>
+
               <Field label="Status" htmlFor="lead-status">
                 <Choice
                   label="Lead status"
                   value={status}
                   onChange={(value) => {
-                    if (leadStatuses.includes(value as LeadStatus)) setStatus(value as LeadStatus);
+                    if (leadStatuses.includes(value as LeadStatus)) {
+                      setStatus(value as LeadStatus);
+                    }
                   }}
                   options={leadStatuses}
                 />
               </Field>
             </div>
-            <div className="mt-6">
-              <SampleNotice />
-            </div>
+
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+
             <div className="form-actions">
               <Button variant="outline" asChild>
                 <Link href="/leads">Cancel</Link>
               </Button>
-              <LoadingButton loading={saving}>
-                {existing ? "Save changes" : "Add sample lead"}
-              </LoadingButton>
+
+              <LoadingButton loading={saving}>Add lead</LoadingButton>
             </div>
           </form>
         </Panel>
@@ -390,6 +497,7 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
     </>
   );
 }
+
 function MissingLead() {
   return (
     <Panel>
