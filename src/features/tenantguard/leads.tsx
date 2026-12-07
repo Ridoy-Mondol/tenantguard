@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Plus,
   Download,
@@ -64,137 +64,231 @@ import {
 } from "./types";
 
 export function LeadsTable({ leads, compact = false }: { leads: Lead[]; compact?: boolean }) {
-  const demo = useDemo();
-  const [remove, setRemove] = useState<Lead | null>(null);
   return (
-    <>
-      <div className="data-table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              {!compact && <th>Email address</th>}
-              <th>Company</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            {!compact && <th>Email address</th>}
+            <th>Company</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {leads.map((lead, index) => (
+            <tr key={lead.id}>
+              <td>
+                <Link href={`/leads/${lead.id}`} className="table-person">
+                  <Avatar name={lead.name} tone={index} />
+                  <span>
+                    {lead.name}
+                    {compact && <small>{lead.email}</small>}
+                  </span>
+                </Link>
+              </td>
+
+              {!compact && <td className="text-muted-foreground">{lead.email}</td>}
+
+              <td className="text-muted-foreground">{lead.company}</td>
+
+              <td>
+                <Status value={lead.status} />
+              </td>
+
+              <td className="text-muted-foreground">
+                {formatDate(lead.created_at).replace(", 2026", "")}
+              </td>
+
+              <td>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7"
+                      aria-label={`Actions for ${lead.name}`}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                      <Link href={`/leads/${lead.id}`}>
+                        <ArrowUpRight />
+                        View lead
+                      </Link>
+                    </DropdownMenuItem>
+
+                    <DropdownMenuItem asChild>
+                      <Link href={`/leads/${lead.id}/edit`}>
+                        <Pencil />
+                        Edit lead
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {leads.map((lead, index) => (
-              <tr key={lead.id}>
-                <td>
-                  <Link href={`/leads/${lead.id}`} className="table-person">
-                    <Avatar name={lead.name} tone={index} />
-                    <span>
-                      {lead.name}
-                      {compact && <small>{lead.email}</small>}
-                    </span>
-                  </Link>
-                </td>
-                {!compact && <td className="text-muted-foreground">{lead.email}</td>}
-                <td className="text-muted-foreground">{lead.company}</td>
-                <td>
-                  <Status value={lead.status} />
-                </td>
-                <td className="text-muted-foreground">
-                  {formatDate(lead.created_at).replace(", 2026", "")}
-                </td>
-                <td>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7"
-                        aria-label={`Actions for ${lead.name}`}
-                      >
-                        <MoreHorizontal />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem asChild>
-                        <Link href={`/leads/${lead.id}`}>
-                          <ArrowUpRight />
-                          View lead
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link href={`/leads/${lead.id}/edit`}>
-                          <Pencil />
-                          Edit lead
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => setRemove(lead)}
-                        className="text-destructive"
-                      >
-                        <Trash2 />
-                        Delete lead
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <ConfirmDialog
-        open={!!remove}
-        onOpenChange={(open) => {
-          if (!open) setRemove(null);
-        }}
-        title="Delete this lead?"
-        description={`Remove ${remove?.name ?? "this lead"} and its private notes from the sample workspace? This cannot be undone in this session.`}
-        onConfirm={() => {
-          if (remove) demo.deleteLead(remove.id);
-        }}
-      />
-    </>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-export function exportSampleLeads(leads: Lead[]) {
+export function exportLeads(leads: Lead[], organizationName: string) {
   const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
+
   const csv = [
     "Name,Email,Company,Status,Created",
     ...leads.map((lead) =>
-      [lead.name, lead.email, lead.company, lead.status, lead.created_at].map(quote).join(","),
+      [lead.name, lead.email, lead.company, lead.status, lead.created_at]
+        .map((value) => quote(value ?? ""))
+        .join(","),
     ),
   ].join("\n");
+
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+
   const a = document.createElement("a");
   a.href = url;
-  a.download = "tenantguard-sample-leads.csv";
+
+  const safeOrganizationName = organizationName
+    .trim()
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-|-$/g, "")
+    .toLowerCase();
+
+  a.download = `tenantguard-${safeOrganizationName}-leads.csv`;
+
   a.click();
   URL.revokeObjectURL(url);
 }
 
 export function LeadsPage() {
-  const demo = useDemo();
+  const supabase = useMemo(() => createClient(), []);
+
+  const {
+    currentOrganizationId,
+    currentOrganization,
+    loading: organizationLoading,
+  } = useOrganization();
+
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All statuses");
   const [page, setPage] = useState(1);
   const [count, setCount] = useState("10 per page");
-  const leads = selectOrganizationLeads(demo.leads, demo.organizationId);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchLeads() {
+      if (organizationLoading) return;
+
+      if (!currentOrganizationId) {
+        setLeads([]);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      const { data, error: fetchError } = await supabase
+        .from("leads")
+        .select("id, organization_id, name, email, company, status, created_at")
+        .eq("organization_id", currentOrganizationId)
+        .order("created_at", { ascending: false });
+
+      if (!active) return;
+
+      if (fetchError) {
+        console.error("Failed to fetch leads:", fetchError);
+        setError("Unable to load leads. Please try again.");
+        setLeads([]);
+        setLoading(false);
+        return;
+      }
+
+      const formattedLeads: Lead[] = (data ?? []).map((lead) => ({
+        id: lead.id,
+        organization_id: lead.organization_id,
+        name: lead.name,
+        email: lead.email ?? "",
+        company: lead.company ?? "",
+        status: (lead.status.charAt(0).toUpperCase() + lead.status.slice(1)) as LeadStatus,
+        created_at: lead.created_at,
+      }));
+
+      setLeads(formattedLeads);
+      setLoading(false);
+    }
+
+    void fetchLeads();
+
+    return () => {
+      active = false;
+    };
+  }, [supabase, currentOrganizationId, organizationLoading]);
+
   const filtered = leads.filter(
     (lead) =>
       `${lead.name} ${lead.email} ${lead.company}`.toLowerCase().includes(query.toLowerCase()) &&
       (status === "All statuses" || lead.status === status),
   );
+
   const perPage = parseInt(count);
   const pageCount = Math.max(1, Math.ceil(filtered.length / perPage));
   const safePage = Math.min(page, pageCount);
+
+  if (organizationLoading || loading) {
+    return (
+      <>
+        <PageHeading title="Leads" description="Every relationship starts with a conversation." />
+        <Panel>
+          <p className="p-6 text-sm text-muted-foreground">Loading leads...</p>
+        </Panel>
+      </>
+    );
+  }
+
+  if (!currentOrganizationId) {
+    return (
+      <>
+        <PageHeading title="Leads" description="Every relationship starts with a conversation." />
+        <Panel>
+          <EmptyState
+            title="No organization selected"
+            description="Select an organization to view its leads."
+          />
+        </Panel>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeading title="Leads" description="Every relationship starts with a conversation.">
-        <Button variant="outline" onClick={() => exportSampleLeads(filtered)}>
+        <Button
+          variant="outline"
+          onClick={() => exportLeads(filtered, currentOrganization?.name ?? "organization")}
+          disabled={!filtered.length}
+        >
           <Download />
           Export
         </Button>
+
         <Button asChild>
           <Link href="/leads/new">
             <Plus />
@@ -202,9 +296,16 @@ export function LeadsPage() {
           </Link>
         </Button>
       </PageHeading>
-      <div className="mb-6">
-        <SampleNotice />
-      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 rounded-md border border-destructive/30 p-4 text-sm text-destructive"
+        >
+          {error}
+        </div>
+      )}
+
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <SearchInput
           value={query}
@@ -213,6 +314,7 @@ export function LeadsPage() {
             setPage(1);
           }}
         />
+
         <div className="flex items-center gap-3">
           <Choice
             label="Filter lead status"
@@ -224,36 +326,53 @@ export function LeadsPage() {
             options={["All statuses", ...leadStatuses]}
             className="h-10 w-40 bg-card"
           />
+
           <span className="text-xs text-muted-foreground">{filtered.length} leads</span>
         </div>
       </div>
+
       <Panel>
         {filtered.length ? (
           <LeadsTable leads={filtered.slice((safePage - 1) * perPage, safePage * perPage)} />
         ) : (
           <EmptyState
-            title={leads.length ? "No matching leads" : "Your next relationship starts here"}
+            title={
+              error
+                ? "Unable to display leads"
+                : leads.length
+                  ? "No matching leads"
+                  : "Your next relationship starts here"
+            }
             description={
-              leads.length
-                ? "Try a different name, company, or status."
-                : "There are no leads in this sample organization yet."
+              error
+                ? "Please try again later."
+                : leads.length
+                  ? "Try a different name, company, or status."
+                  : "There are no leads in this organization yet."
             }
           >
-            <Button asChild>
-              <Link href="/leads/new">
-                <Plus />
-                Add lead
-              </Link>
-            </Button>
+            {!error && (
+              <Button asChild>
+                <Link href="/leads/new">
+                  <Plus />
+                  Add lead
+                </Link>
+              </Button>
+            )}
           </EmptyState>
         )}
+
         <div className="table-footer">
           <span>
             {filtered.length
-              ? `${(safePage - 1) * perPage + 1}–${Math.min(safePage * perPage, filtered.length)} of ${filtered.length}`
+              ? `${(safePage - 1) * perPage + 1}–${Math.min(
+                  safePage * perPage,
+                  filtered.length,
+                )} of ${filtered.length}`
               : "0"}{" "}
             leads
           </span>
+
           <div className="flex items-center gap-2">
             <Choice
               label="Rows per page"
@@ -265,6 +384,7 @@ export function LeadsPage() {
               options={["5 per page", "10 per page"]}
               className="hidden w-32 sm:flex"
             />
+
             <Button
               variant="outline"
               size="icon"
@@ -274,9 +394,11 @@ export function LeadsPage() {
             >
               <ChevronLeft />
             </Button>
+
             <span>
               {safePage} / {pageCount}
             </span>
+
             <Button
               variant="outline"
               size="icon"
@@ -515,6 +637,7 @@ function MissingLead() {
     </Panel>
   );
 }
+
 export function LeadDetailPage({ leadId }: { leadId: string }) {
   const demo = useDemo();
   const router = useRouter();

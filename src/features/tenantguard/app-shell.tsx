@@ -845,7 +845,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
 
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="size-3" />
-              Sample workspace · No live integrations
+              Manage your organization's customer relationships.
             </span>
           </footer>
         </main>
