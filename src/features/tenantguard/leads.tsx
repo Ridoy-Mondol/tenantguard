@@ -529,6 +529,7 @@ export function LeadsPage() {
 
 export function LeadFormPage({ leadId }: { leadId?: string }) {
   const router = useRouter();
+
   const {
     currentOrganization,
     currentOrganizationId,
@@ -536,24 +537,87 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
     loading: organizationLoading,
   } = useOrganization();
 
+  const [supabase] = useState(() => createClient());
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
   const [status, setStatus] = useState<LeadStatus>("New");
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadingLead, setLoadingLead] = useState(Boolean(leadId));
+  const [leadNotFound, setLeadNotFound] = useState(false);
+
+  // Load the existing lead when editing.
+  useEffect(() => {
+    let active = true;
+
+    async function fetchLead() {
+      if (organizationLoading) return;
+
+      if (!leadId) {
+        setLoadingLead(false);
+        return;
+      }
+
+      if (!currentOrganizationId) {
+        setLoadingLead(false);
+        setLeadNotFound(true);
+        return;
+      }
+
+      setLoadingLead(true);
+      setError("");
+
+      const { data, error: fetchError } = await supabase
+        .from("leads")
+        .select("id, name, email, company, status")
+        .eq("id", leadId)
+        .eq("organization_id", currentOrganizationId)
+        .maybeSingle();
+
+      if (!active) return;
+
+      if (fetchError) {
+        console.error("Failed to fetch lead:", fetchError);
+        setError("Unable to load this lead. Please try again.");
+        setLoadingLead(false);
+        return;
+      }
+
+      if (!data) {
+        setLeadNotFound(true);
+        setLoadingLead(false);
+        return;
+      }
+
+      setName(data.name);
+      setEmail(data.email ?? "");
+      setCompany(data.company ?? "");
+      setStatus((data.status.charAt(0).toUpperCase() + data.status.slice(1)) as LeadStatus);
+
+      setLoadingLead(false);
+    }
+
+    void fetchLead();
+
+    return () => {
+      active = false;
+    };
+  }, [leadId, currentOrganizationId, organizationLoading, supabase]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
 
     if (!currentOrganizationId || !currentOrganization) {
-      setError("Please select an organization before adding a lead.");
+      setError("Please select an organization before saving a lead.");
       return;
     }
 
     if (currentRole !== "Admin" && currentRole !== "Member") {
-      setError("You don't have permission to add a lead to this organization.");
+      setError("You don't have permission to manage leads in this organization.");
       return;
     }
 
@@ -562,8 +626,6 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
     setSaving(true);
 
     try {
-      const supabase = createClient();
-
       const {
         data: { user },
         error: userError,
@@ -574,12 +636,19 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
         return;
       }
 
-      // Check whether this email already exists in this organization.
-      const { data: existingLead, error: duplicateCheckError } = await supabase
+      // Check for duplicate email addresses in this organization.
+      let duplicateQuery = supabase
         .from("leads")
         .select("id")
         .eq("organization_id", currentOrganizationId)
-        .ilike("email", normalizedEmail)
+        .ilike("email", normalizedEmail);
+
+      // When editing, exclude the current lead from the duplicate check.
+      if (leadId) {
+        duplicateQuery = duplicateQuery.neq("id", leadId);
+      }
+
+      const { data: existingLead, error: duplicateCheckError } = await duplicateQuery
         .limit(1)
         .maybeSingle();
 
@@ -592,34 +661,71 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
         return;
       }
 
-      // Insert the new lead.
-      const { error: insertError } = await supabase.from("leads").insert({
-        organization_id: currentOrganizationId,
+      const leadData = {
         name: name.trim(),
         email: normalizedEmail,
         company: company.trim(),
         status: status.toLowerCase() as "new" | "contacted" | "qualified" | "converted" | "lost",
-        created_by: user.id,
-      });
+        updated_by: user.id,
+      };
 
-      if (insertError) {
-        console.error("Lead creation failed:", insertError);
+      if (leadId) {
+        // Update the existing lead.
+        const { data, error: updateError } = await supabase
+          .from("leads")
+          .update(leadData)
+          .eq("id", leadId)
+          .eq("organization_id", currentOrganizationId)
+          .select("id")
+          .maybeSingle();
 
-        // Handles simultaneous submissions and database unique violations.
-        if (insertError.code === "23505") {
-          throw new Error("A lead with this email address already exists in this organization.");
+        if (updateError) {
+          console.error("Lead update failed:", updateError);
+
+          if (updateError.code === "42501") {
+            throw new Error("You don't have permission to update this lead.");
+          }
+
+          throw new Error("Unable to update the lead. Please try again.");
         }
 
-        if (insertError.code === "42501") {
-          throw new Error("You don't have permission to add a lead to this organization.");
+        if (!data) {
+          throw new Error(
+            "Lead could not be updated. It may have been deleted or you may not have permission.",
+          );
         }
 
-        throw new Error("Unable to create the lead. Please try again.");
+        toast.success("Lead updated successfully.");
+
+        router.push(`/leads/${leadId}`);
+        router.refresh();
+      } else {
+        // Create a new lead.
+        const { error: insertError } = await supabase.from("leads").insert({
+          organization_id: currentOrganizationId,
+          ...leadData,
+          created_by: user.id,
+        });
+
+        if (insertError) {
+          console.error("Lead creation failed:", insertError);
+
+          if (insertError.code === "23505") {
+            throw new Error("A lead with this email address already exists in this organization.");
+          }
+
+          if (insertError.code === "42501") {
+            throw new Error("You don't have permission to add a lead to this organization.");
+          }
+
+          throw new Error("Unable to create the lead. Please try again.");
+        }
+
+        toast.success("Lead created successfully.");
+
+        router.push("/leads");
+        router.refresh();
       }
-
-      toast.success("Lead created successfully.");
-      router.push("/leads");
-      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
@@ -627,10 +733,12 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
     }
   }
 
-  if (organizationLoading) {
+  if (organizationLoading || loadingLead) {
     return (
       <Panel>
-        <p className="p-6 text-sm text-muted-foreground">Loading organization...</p>
+        <p className="p-6 text-sm text-muted-foreground">
+          {organizationLoading ? "Loading organization..." : "Loading lead..."}
+        </p>
       </Panel>
     );
   }
@@ -640,11 +748,31 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
       <Panel>
         <EmptyState
           title="No organization selected"
-          description="Select an organization before adding a lead."
+          description="Select an organization before managing leads."
         />
       </Panel>
     );
   }
+
+  if (leadNotFound) {
+    return (
+      <Panel>
+        <EmptyState
+          title="Lead not found"
+          description="This lead may have been deleted or you may not have access to it."
+        >
+          <Button variant="outline" asChild>
+            <Link href="/leads">
+              <ArrowLeft />
+              Back to leads
+            </Link>
+          </Button>
+        </EmptyState>
+      </Panel>
+    );
+  }
+
+  const isEditing = Boolean(leadId);
 
   return (
     <>
@@ -654,8 +782,12 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
       </Link>
 
       <PageHeading
-        title="Add a new lead"
-        description={`Build your pipeline in ${currentOrganization.name}.`}
+        title={isEditing ? "Edit lead" : "Add a new lead"}
+        description={
+          isEditing
+            ? `Update lead information in ${currentOrganization.name}.`
+            : `Build your pipeline in ${currentOrganization.name}.`
+        }
       />
 
       <div className="max-w-3xl">
@@ -723,7 +855,9 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
                 <Link href="/leads">Cancel</Link>
               </Button>
 
-              <LoadingButton loading={saving}>Add lead</LoadingButton>
+              <LoadingButton loading={saving}>
+                {isEditing ? "Save changes" : "Add lead"}
+              </LoadingButton>
             </div>
           </form>
         </Panel>
