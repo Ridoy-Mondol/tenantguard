@@ -119,7 +119,6 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         window.localStorage.removeItem(storageKey);
       }
     } catch (err) {
-      console.error("Failed to load organizations:", err);
       setError("Unable to load your organizations. Please try again.");
       setOrganizations([]);
       setMemberships([]);

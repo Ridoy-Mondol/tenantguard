@@ -321,7 +321,6 @@ export function LeadsPage() {
       if (!active) return;
 
       if (fetchError) {
-        console.error("Failed to fetch leads:", fetchError);
         setError("Unable to load leads. Please try again.");
         setLeads([]);
         setLoading(false);
@@ -580,7 +579,6 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
       if (!active) return;
 
       if (fetchError) {
-        console.error("Failed to fetch lead:", fetchError);
         setError("Unable to load this lead. Please try again.");
         setLoadingLead(false);
         return;
@@ -680,8 +678,6 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
           .maybeSingle();
 
         if (updateError) {
-          console.error("Lead update failed:", updateError);
-
           if (updateError.code === "42501") {
             throw new Error("You don't have permission to update this lead.");
           }
@@ -708,8 +704,6 @@ export function LeadFormPage({ leadId }: { leadId?: string }) {
         });
 
         if (insertError) {
-          console.error("Lead creation failed:", insertError);
-
           if (insertError.code === "23505") {
             throw new Error("A lead with this email address already exists in this organization.");
           }

@@ -12,7 +12,6 @@ export function ErrorScreen({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error(error);
     reportLovableError(error, { boundary: "next_app_error_boundary" });
   }, [error]);
 

@@ -51,7 +51,15 @@ const navigation = [
   { title: "Security report", to: "/security", icon: ShieldCheck },
 ] as const;
 
-const publicPaths = ["/login", "/signup", "/forgot-password", "/reset-password", "/onboarding"];
+const publicPaths = [
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/invite/accept",
+  "/invite/set-password",
+  "/onboarding",
+];
 
 export function Brand() {
   return (
@@ -120,7 +128,6 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
       if (!active) return;
 
       if (error) {
-        console.error("Failed to fetch lead count:", error);
         setLeadCount(0);
         return;
       }

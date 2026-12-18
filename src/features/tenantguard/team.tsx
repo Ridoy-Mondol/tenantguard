@@ -1,8 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Users, ShieldCheck, MoreHorizontal, Trash2, Mail, UserPlus } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { UserPlus, Users, ShieldCheck, MoreHorizontal, Trash2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -15,17 +23,19 @@ import {
   Metric,
   Avatar,
   Status,
+  Choice,
+  Field,
   SearchInput,
   ConfirmDialog,
   EmptyState,
   LoadingButton,
   formatDate,
-  Choice,
 } from "./shared";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganization } from "./organization-store";
 
-type TeamRole = "Admin" | "Member";
+type Role = "Admin" | "Member";
+type InvitationRole = "admin" | "member";
 
 interface TeamMember {
   id: string;
@@ -33,9 +43,18 @@ interface TeamMember {
   profile_id: string;
   name: string;
   email: string;
-  role: TeamRole;
+  role: Role;
   status: "Active";
   joined_at: string;
+}
+
+interface TeamInvitation {
+  id: string;
+  email: string;
+  role: InvitationRole;
+  status: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export function TeamPage() {
@@ -48,21 +67,60 @@ export function TeamPage() {
     loading: organizationLoading,
   } = useOrganization();
 
-  const [members, setMembers] = useState<TeamMember[]>([]);
-  const [previewRole, setPreviewRole] = useState<TeamRole | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("Members");
+
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [invitations, setInvitations] = useState<TeamInvitation[]>([]);
+
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserEmail, setCurrentUserEmail] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [invitationsLoading, setInvitationsLoading] = useState(false);
+
+  const [invite, setInvite] = useState(false);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("Member");
+  const [saving, setSaving] = useState(false);
+
+  const [error, setError] = useState("");
   const [remove, setRemove] = useState<TeamMember | null>(null);
-  const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+
+  const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+  const [revokingInvitationId, setRevokingInvitationId] = useState<string | null>(null);
+
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const displayedRole = previewRole ?? currentRole;
-  const admin = displayedRole === "Admin";
+  const admin = currentRole === "Admin";
 
+  const organizationName = currentOrganization?.name ?? "your organization";
+
+  const fetchInvitations = useCallback(async () => {
+    if (!currentOrganizationId || !admin) {
+      setInvitations([]);
+      return;
+    }
+
+    setInvitationsLoading(true);
+
+    const { data, error: invitationsError } = await supabase.rpc("list_org_invitations", {
+      _organization_id: currentOrganizationId,
+    });
+
+    if (invitationsError) {
+      setError(invitationsError.message || "Unable to load team invitations.");
+      setInvitations([]);
+      setInvitationsLoading(false);
+      return;
+    }
+
+    setInvitations((data ?? []) as TeamInvitation[]);
+    setInvitationsLoading(false);
+  }, [admin, currentOrganizationId, supabase]);
+
+  // Load organization members.
   useEffect(() => {
     let active = true;
 
@@ -89,11 +147,13 @@ export function TeamPage() {
         setError("Unable to identify your authenticated account.");
         setMembers([]);
         setCurrentUserId(null);
+        setCurrentUserEmail("");
         setLoading(false);
         return;
       }
 
       setCurrentUserId(user.id);
+      setCurrentUserEmail(user.email ?? "");
 
       const { data: memberships, error: membersError } = await supabase
         .from("organization_members")
@@ -104,7 +164,6 @@ export function TeamPage() {
       if (!active) return;
 
       if (membersError) {
-        console.error("Failed to fetch team members:", membersError);
         setError("Unable to load team members. Please try again.");
         setMembers([]);
         setLoading(false);
@@ -129,7 +188,6 @@ export function TeamPage() {
         if (!active) return;
 
         if (profilesError) {
-          console.error("Failed to fetch team profiles:", profilesError);
           setError("Unable to load team member profiles. Please try again.");
           setMembers([]);
           setLoading(false);
@@ -171,6 +229,103 @@ export function TeamPage() {
     };
   }, [currentOrganizationId, organizationLoading, refreshKey, supabase]);
 
+  // Load invitations for administrators.
+  useEffect(() => {
+    if (!organizationLoading && currentOrganizationId && admin) {
+      void fetchInvitations();
+    } else if (!admin) {
+      setInvitations([]);
+    }
+  }, [admin, currentOrganizationId, organizationLoading, refreshKey, fetchInvitations]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    if (!currentOrganizationId || !admin || saving) return;
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      setError("Please enter an email address.");
+      return;
+    }
+
+    if (normalizedEmail === currentUserEmail.trim().toLowerCase()) {
+      setError("You cannot invite your own account.");
+      return;
+    }
+
+    if (
+      members.some((member) => member.email.toLowerCase() === normalizedEmail) ||
+      invitations.some(
+        (item) => item.email.toLowerCase() === normalizedEmail && item.status === "pending",
+      )
+    ) {
+      setError("This email is already a member or has a pending invitation.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const invitationRole: InvitationRole = role === "Admin" ? "admin" : "member";
+
+      const response = await fetch("/api/invitations/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          organizationId: currentOrganizationId,
+          email: normalizedEmail,
+          role: invitationRole,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to send the invitation. Please try again.");
+      }
+
+      setEmail("");
+      setRole("Member");
+      setInvite(false);
+      setTab("Invitations");
+      setQuery("");
+      setRefreshKey((value) => value + 1);
+    } catch (inviteError) {
+      setError(
+        inviteError instanceof Error
+          ? inviteError.message
+          : "Unable to send the invitation. Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cancelInvitation(invitation: TeamInvitation) {
+    if (!admin || revokingInvitationId) return;
+
+    setError("");
+    setRevokingInvitationId(invitation.id);
+
+    const { error: revokeError } = await supabase.rpc("revoke_org_invitation", {
+      _invitation_id: invitation.id,
+    });
+
+    if (revokeError) {
+      setError(revokeError.message || "Unable to cancel this invitation.");
+      setRevokingInvitationId(null);
+      return;
+    }
+
+    setRevokingInvitationId(null);
+    setRefreshKey((value) => value + 1);
+  }
+
   async function changeMemberRole(member: TeamMember) {
     if (!currentOrganizationId || !admin || member.profile_id === currentUserId) {
       return;
@@ -188,7 +343,6 @@ export function TeamPage() {
     });
 
     if (roleError) {
-      console.error("Failed to change member role:", roleError);
       setError(roleError.message || "Unable to change this member's role.");
       setSavingMemberId(null);
       return;
@@ -199,7 +353,9 @@ export function TeamPage() {
   }
 
   async function removeMember() {
-    if (!remove || !currentOrganizationId || !admin) return;
+    if (!remove || !currentOrganizationId || !admin) {
+      return;
+    }
 
     setRemoving(true);
     setError("");
@@ -214,11 +370,11 @@ export function TeamPage() {
       .maybeSingle();
 
     if (removeError || !data) {
-      console.error("Failed to remove team member:", removeError);
       setError(
         removeError?.message ||
-          "Unable to remove this member. Check your permissions and try again.",
+          "Unable to remove this member. Only members can be removed using this action.",
       );
+
       setRemoving(false);
       setRemove(null);
       return;
@@ -233,22 +389,23 @@ export function TeamPage() {
     `${member.name} ${member.email}`.toLowerCase().includes(query.toLowerCase()),
   );
 
-  const adminCount = members.filter((member) => member.role === "Admin").length;
+  const filteredInvitations = invitations.filter((item) =>
+    item.email.toLowerCase().includes(query.toLowerCase()),
+  );
+
+  const pendingInvitationCount = invitations.filter((item) => item.status === "pending").length;
 
   return (
     <>
       <PageHeading
         title="Team members"
-        description={`Good things happen together. Manage your ${
-          currentOrganization?.name ?? "organization"
-        } team.`}
+        description={`Good things happen together. Manage your ${organizationName} team.`}
       >
         {admin && (
           <Button
             onClick={() => {
-              setError(
-                "Team invitations are not available yet. The secure invitation flow is coming next.",
-              );
+              setError("");
+              setInvite(true);
             }}
           >
             <UserPlus />
@@ -256,25 +413,6 @@ export function TeamPage() {
           </Button>
         )}
       </PageHeading>
-
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-          <span>Preview role</span>
-          <Choice
-            value={previewRole ?? currentRole ?? "Member"}
-            label="Preview role"
-            onChange={(value) => setPreviewRole(value as TeamRole)}
-            options={["Admin", "Member"]}
-            className="w-28 bg-card"
-          />
-        </div>
-
-        {previewRole && (
-          <Button variant="ghost" size="sm" onClick={() => setPreviewRole(null)}>
-            Reset preview
-          </Button>
-        )}
-      </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Metric
@@ -285,29 +423,22 @@ export function TeamPage() {
         />
         <Metric
           label="Administrators"
-          value={adminCount}
+          value={members.filter((member) => member.role === "Admin").length}
           icon={<ShieldCheck />}
-          detail="Manage members and roles"
+          detail="Manage members and invitations"
         />
         <Metric
           label="Pending invitations"
-          value={0}
+          value={pendingInvitationCount}
           icon={<Mail />}
-          detail="Invitation flow not connected yet"
+          detail="Awaiting acceptance"
         />
       </div>
 
-      {!admin && (
-        <div className="mb-5 sample-notice">
-          <ShieldCheck className="size-4" />
-          Member view · Only organization admins can manage team roles and members.
-        </div>
-      )}
-
       {error && (
-        <div role="alert" className="form-error mb-5">
+        <p role="alert" className="form-error mb-5">
           {error}
-        </div>
+        </p>
       )}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
@@ -324,7 +455,7 @@ export function TeamPage() {
             >
               {value}
               <span className="text-[10px] text-muted-foreground">
-                {value === "Members" ? members.length : 0}
+                {value === "Members" ? members.length : invitations.length}
               </span>
             </Button>
           ))}
@@ -382,41 +513,37 @@ export function TeamPage() {
                       </td>
                       <td className="text-muted-foreground">{formatDate(member.joined_at)}</td>
                       <td>
-                        {admin &&
-                          member.profile_id !== currentUserId &&
-                          (member.role === "Member" || member.role === "Admin") && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`Actions for ${member.name}`}
-                                  disabled={savingMemberId === member.id}
-                                >
-                                  <MoreHorizontal />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  disabled={savingMemberId === member.id}
-                                  onClick={() => void changeMemberRole(member)}
-                                >
-                                  <ShieldCheck />
-                                  Make {member.role === "Admin" ? "Member" : "Admin"}
-                                </DropdownMenuItem>
-
-                                {member.role === "Member" && (
-                                  <DropdownMenuItem
-                                    className="text-destructive"
-                                    onClick={() => setRemove(member)}
-                                  >
-                                    <Trash2 />
-                                    Remove member
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )}
+                        {admin && member.profile_id !== currentUserId && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Actions for ${member.name}`}
+                                disabled={!admin || savingMemberId === member.id}
+                              >
+                                <MoreHorizontal />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                disabled={!admin || savingMemberId === member.id}
+                                onClick={() => void changeMemberRole(member)}
+                              >
+                                <ShieldCheck />
+                                Make {member.role === "Admin" ? "Member" : "Admin"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-destructive"
+                                disabled={!admin}
+                                onClick={() => setRemove(member)}
+                              >
+                                <Trash2 />
+                                Remove member
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -425,33 +552,153 @@ export function TeamPage() {
             </div>
           ) : (
             <EmptyState
-              title={query ? "No matching members" : "No team members found"}
+              title={query ? "No matching members" : "Just you, for now"}
               description={
                 query
                   ? "Try a different name or email."
-                  : "There are no members in this organization."
+                  : "Invite a teammate to start working together."
               }
-            />
+            >
+              {admin && (
+                <Button onClick={() => setInvite(true)}>
+                  <UserPlus />
+                  Invite member
+                </Button>
+              )}
+            </EmptyState>
           )
+        ) : invitationsLoading ? (
+          <div className="py-12 text-center text-sm text-muted-foreground">
+            Loading invitations...
+          </div>
+        ) : filteredInvitations.length ? (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Email address</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredInvitations.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.email}</td>
+                    <td>
+                      <Status value={item.role === "admin" ? "Admin" : "Member"} />
+                    </td>
+                    <td>
+                      <Status value={item.status.charAt(0).toUpperCase() + item.status.slice(1)} />
+                    </td>
+                    <td>
+                      {admin && item.status === "pending" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive"
+                          disabled={!admin || revokingInvitationId === item.id}
+                          onClick={() => void cancelInvitation(item)}
+                        >
+                          {revokingInvitationId === item.id ? "Cancelling..." : "Cancel invitation"}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState
             icon={<Mail />}
-            title="Invitations are not connected yet"
-            description="Team invitations will be available after the secure invitation flow is implemented."
-          />
+            title={query ? "No matching invitations" : "No pending invitations"}
+            description={
+              query ? "Try a different email address." : "Your invitation list is all caught up."
+            }
+          >
+            {admin && (
+              <Button variant="outline" onClick={() => setInvite(true)}>
+                <UserPlus />
+                Invite a teammate
+              </Button>
+            )}
+          </EmptyState>
         )}
 
         <div className="table-footer">
           <span>
-            {tab === "Members" ? members.length : 0} {tab.toLowerCase()} in{" "}
-            {currentOrganization?.name ?? "this organization"}
+            {tab === "Members" ? members.length : invitations.length} {tab.toLowerCase()} in{" "}
+            {organizationName}
           </span>
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="size-3" />
-            Live organization data
+            Organization workspace
           </span>
         </div>
       </Panel>
+
+      {/* Original invitation dialog UI */}
+      <Dialog open={invite} onOpenChange={setInvite}>
+        <DialogContent className="w-[calc(100%-32px)] rounded-lg">
+          <DialogTitle>Invite a team member</DialogTitle>
+          <DialogDescription>
+            Bring someone into your {organizationName} workspace.
+          </DialogDescription>
+
+          <form onSubmit={submit} className="space-y-5">
+            <Field label="Email address" htmlFor="invite-email">
+              <Input
+                id="invite-email"
+                type="email"
+                required
+                placeholder="colleague@company.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={saving}
+              />
+            </Field>
+
+            <Field label="Organization role" htmlFor="invite-role">
+              <Choice
+                label="Invitation role"
+                value={role}
+                onChange={(value) => setRole(value as Role)}
+                options={["Member", "Admin"]}
+              />
+            </Field>
+
+            <div className="rounded-md bg-muted p-4 text-xs leading-relaxed text-muted-foreground">
+              {role === "Admin"
+                ? "Admins can manage organization settings, teammates, and invitations."
+                : "Members can work with organization leads and private notes. They cannot manage the team."}
+            </div>
+
+            {error && (
+              <p role="alert" className="form-error">
+                {error}
+              </p>
+            )}
+
+            <DialogFooter>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={saving}
+                onClick={() => setInvite(false)}
+              >
+                Cancel
+              </Button>
+              <LoadingButton loading={saving} disabled={!admin}>
+                Send invitation
+              </LoadingButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={!!remove}
@@ -461,7 +708,7 @@ export function TeamPage() {
         title="Remove team member?"
         description={`Remove ${
           remove?.name ?? "this teammate"
-        } from this organization? They will immediately lose access to this organization's data.`}
+        } from the organization? They will immediately lose access to this organization's data.`}
         action={removing ? "Removing..." : "Remove member"}
         onConfirm={() => {
           void removeMember();

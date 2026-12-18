@@ -271,9 +271,17 @@ export function ConfirmDialog({
     </Dialog>
   );
 }
-export function LoadingButton({ loading, children }: { loading: boolean; children: ReactNode }) {
+export function LoadingButton({
+  loading,
+  children,
+  disabled = false,
+}: {
+  loading: boolean;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
   return (
-    <Button type="submit" disabled={loading} className="h-10">
+    <Button type="submit" disabled={loading || disabled} className="h-10">
       {loading && <Loader2 className="animate-spin" />}
       {loading ? "Please wait..." : children}
     </Button>

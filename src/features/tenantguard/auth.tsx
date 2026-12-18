@@ -24,7 +24,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Field, LoadingButton, Panel, SampleNotice, usePendingAction } from "./shared";
 // import { pendingIntegrations } from "@/services/tenantguard";
 import { Brand } from "./app-shell";
-export type AuthMode = "login" | "signup" | "forgot" | "reset";
+export type AuthMode = "login" | "signup" | "forgot" | "reset" | "invite-password";
+
 export function PasswordInput({
   id,
   value,
@@ -71,7 +72,7 @@ export function PasswordInput({
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -79,6 +80,9 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const [validation, setValidation] = useState("");
   const [notice, setNotice] = useState("");
   const [recovery, setRecovery] = useState(false);
+  const [invitationToken, setInvitationToken] = useState("");
+  const [invitationEmail, setInvitationEmail] = useState("");
+  const [invitationLoading, setInvitationLoading] = useState(false);
 
   const pending = usePendingAction();
 
@@ -111,6 +115,62 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     };
   }, [mode, supabase]);
 
+  useEffect(() => {
+    if (mode !== "invite-password") return;
+
+    let active = true;
+
+    async function validateInvitation() {
+      setInvitationLoading(true);
+      setValidation("");
+
+      try {
+        const token = new URLSearchParams(window.location.search).get("token");
+
+        if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
+          throw new Error("This invitation link is invalid.");
+        }
+
+        const response = await fetch("/api/invitations/validate", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ token }),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.invitation) {
+          throw new Error(result.error || "This invitation is invalid or expired.");
+        }
+
+        if (result.invitation.account_exists) {
+          throw new Error("An account already exists for this email. Please sign in instead.");
+        }
+
+        if (!active) return;
+
+        setInvitationToken(token);
+        setInvitationEmail(result.invitation.email);
+      } catch (error) {
+        if (!active) return;
+
+        setValidation(
+          error instanceof Error ? error.message : "Unable to validate your invitation.",
+        );
+      } finally {
+        if (active) setInvitationLoading(false);
+      }
+    }
+
+    void validateInvitation();
+
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
   const content = {
     login: {
       title: "Welcome back",
@@ -132,6 +192,11 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       description: "Make it strong. Make it yours.",
       submit: "Reset password",
     },
+    "invite-password": {
+      title: "Set your password",
+      description: "Create a password to access your TenantGuard workspace.",
+      submit: "Set password",
+    },
   }[mode];
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -139,7 +204,10 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     setValidation("");
     setNotice("");
 
-    if ((mode === "signup" || mode === "reset") && password !== confirm) {
+    if (
+      (mode === "signup" || mode === "reset" || mode === "invite-password") &&
+      password !== confirm
+    ) {
       setValidation("Your passwords do not match. Please try again.");
       return;
     }
@@ -181,7 +249,16 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
         if (error) throw error;
 
-        router.replace("/onboarding");
+        const currentSearchParams = new URLSearchParams(window.location.search);
+        const requestedNext = currentSearchParams.get("next");
+
+        const destination =
+          requestedNext &&
+          (requestedNext === "/onboarding" || requestedNext.startsWith("/invite/accept?token="))
+            ? requestedNext
+            : "/onboarding";
+
+        router.replace(destination);
         router.refresh();
         return;
       }
@@ -209,6 +286,47 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         router.replace("/login");
         router.refresh();
       }
+
+      if (mode === "invite-password") {
+        if (!invitationToken || !invitationEmail) {
+          throw new Error(
+            "Your invitation has not been verified. Please open the invitation email again.",
+          );
+        }
+
+        const response = await fetch("/api/invitations/create-account", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            token: invitationToken,
+            password,
+          }),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "Unable to create your account.");
+        }
+
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: invitationEmail,
+          password,
+        });
+
+        if (signInError) {
+          throw new Error(
+            "Your account was created, but automatic sign-in failed. Please sign in using your new password.",
+          );
+        }
+
+        router.replace(`/invite/accept?token=${encodeURIComponent(invitationToken)}`);
+
+        router.refresh();
+        return;
+      }
     });
   }
 
@@ -217,10 +335,22 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     setNotice("");
 
     await pending.run(async () => {
+      const currentSearchParams = new URLSearchParams(window.location.search);
+      const requestedNext = currentSearchParams.get("next");
+
+      const destination =
+        requestedNext &&
+        (requestedNext === "/onboarding" || requestedNext.startsWith("/invite/accept?token="))
+          ? requestedNext
+          : "/onboarding";
+
+      const callbackUrl = new URL("/auth/callback", window.location.origin);
+      callbackUrl.searchParams.set("next", destination);
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
+          redirectTo: callbackUrl.toString(),
         },
       });
 
@@ -296,7 +426,18 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           )}
 
           <form onSubmit={submit} className={mode === "login" || mode === "signup" ? "!mt-0" : ""}>
-            {mode !== "reset" && (
+            {mode === "invite-password" && (
+              <Field label="Invited email address" htmlFor="invite-account-email">
+                <Input
+                  id="invite-account-email"
+                  type="email"
+                  value={invitationEmail}
+                  readOnly
+                  className="h-10"
+                />
+              </Field>
+            )}
+            {mode !== "reset" && mode !== "invite-password" && (
               <Field label="Email address" htmlFor="auth-email">
                 <Input
                   id="auth-email"
@@ -315,7 +456,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               <Field
                 label={mode === "reset" ? "New password" : "Password"}
                 htmlFor="auth-password"
-                {...(mode === "signup" || mode === "reset"
+                {...(mode === "signup" || mode === "reset" || mode === "invite-password"
                   ? { hint: "At least 8 characters." }
                   : {})}
               >
@@ -328,7 +469,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </Field>
             )}
 
-            {(mode === "signup" || mode === "reset") && (
+            {(mode === "signup" || mode === "reset" || mode === "invite-password") && (
               <Field label="Confirm password" htmlFor="auth-confirm">
                 <PasswordInput
                   id="auth-confirm"
@@ -368,7 +509,15 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </p>
             )}
 
-            <LoadingButton loading={pending.loading}>{content.submit}</LoadingButton>
+            <LoadingButton
+              loading={pending.loading || (mode === "invite-password" && invitationLoading)}
+              disabled={
+                mode === "invite-password" &&
+                (!invitationToken || !invitationEmail || invitationLoading)
+              }
+            >
+              {content.submit}
+            </LoadingButton>
           </form>
 
           <div className="mt-6 text-center text-xs text-muted-foreground">
@@ -500,8 +649,6 @@ export function OnboardingPage() {
               <p className="mt-3 text-sm text-muted-foreground">
                 Welcome to {createdOrganizationName}. You’re its administrator.
               </p>
-              {/* <div className="my-6 text-left">
-              </div> */}
               <Button asChild className="w-full">
                 <Link href="/">
                   Continue to dashboard <ArrowUpRight />

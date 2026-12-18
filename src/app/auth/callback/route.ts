@@ -7,9 +7,19 @@ export async function GET(request: NextRequest) {
   const code = requestUrl.searchParams.get("code");
   const requestedNext = requestUrl.searchParams.get("next");
 
-  // Only allow internal application paths.
-  const next =
-    requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/";
+  // Allow only the intended internal destinations.
+  let next = "/onboarding";
+
+  if (requestedNext === "/onboarding") {
+    next = "/onboarding";
+  } else if (requestedNext && requestedNext.startsWith("/invite/accept?token=")) {
+    const invitationUrl = new URL(requestedNext, requestUrl.origin);
+    const token = invitationUrl.searchParams.get("token");
+
+    if (token && /^[a-f0-9]{64}$/i.test(token)) {
+      next = `/invite/accept?token=${encodeURIComponent(token)}`;
+    }
+  }
 
   if (!code) {
     return NextResponse.redirect(new URL("/login?error=missing_code", requestUrl.origin));
