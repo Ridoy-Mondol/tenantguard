@@ -17,6 +17,7 @@ export interface OrganizationOption {
   name: string;
   slug: string;
   description: string | null;
+  logo_url: string | null;
 }
 
 interface OrganizationMembership {
@@ -62,7 +63,6 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         setOrganizations([]);
         setMemberships([]);
         setSelectedOrganizationId(null);
-        setLoading(false);
         return;
       }
 
@@ -84,13 +84,12 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       if (organizationIds.length === 0) {
         setOrganizations([]);
         setSelectedOrganizationId(null);
-        setLoading(false);
         return;
       }
 
       const { data: organizationData, error: organizationError } = await supabase
         .from("organizations")
-        .select("id, name, slug, description")
+        .select("id, name, slug, description, logo_url")
         .in("id", organizationIds)
         .order("name");
 
@@ -101,6 +100,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       setOrganizations(availableOrganizations);
 
       const storageKey = `tenantguard:active-organization:${user.id}`;
+
       const savedOrganizationId = window.localStorage.getItem(storageKey);
 
       const validSavedOrganization = availableOrganizations.some(
@@ -119,6 +119,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         window.localStorage.removeItem(storageKey);
       }
     } catch (err) {
+      console.error("Failed to load organizations:", err);
       setError("Unable to load your organizations. Please try again.");
       setOrganizations([]);
       setMemberships([]);
@@ -177,8 +178,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
       setSelectedOrganizationId(organizationId);
 
-      const userKey = "tenantguard:active-organization-user";
-      const userId = window.localStorage.getItem(userKey);
+      const userId = window.localStorage.getItem("tenantguard:active-organization-user");
 
       if (userId) {
         window.localStorage.setItem(`tenantguard:active-organization:${userId}`, organizationId);
@@ -210,3 +210,4 @@ export function useOrganization() {
 
   return context;
 }
+

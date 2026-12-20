@@ -388,7 +388,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
         </div>
 
         {/* Real Supabase organization switcher */}
-        <DropdownMenu>
+        {/* <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="sidebar"
@@ -441,6 +441,112 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
                     }}
                   >
                     <Building2 />
+
+                    <span className="min-w-0 flex-1 truncate">{organization.name}</span>
+
+                    {membershipRole && (
+                      <span className="text-[10px] text-muted-foreground">{membershipRole}</span>
+                    )}
+
+                    {organization.id === currentOrganizationId && <Check className="ml-auto" />}
+                  </DropdownMenuItem>
+                );
+              })
+            )}
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuItem
+              onClick={() => void refreshOrganizations()}
+              disabled={organizationsLoading}
+            >
+              <Building2 />
+              Refresh organizations
+            </DropdownMenuItem>
+
+            <DropdownMenuItem asChild>
+              <Link href="/onboarding" onClick={() => setMobile(false)}>
+                <Plus />
+                Create organization
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu> */}
+
+        {/* Real Supabase organization switcher */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="sidebar"
+              className="org-switch"
+              aria-label="Switch organization"
+              disabled={organizationsLoading}
+            >
+              {currentOrganization?.logo_url ? (
+                <img
+                  src={currentOrganization.logo_url}
+                  alt={`${currentOrganization.name} logo`}
+                  className="org-monogram size-8 rounded-lg object-cover"
+                />
+              ) : (
+                <span className="org-monogram">
+                  {currentOrganization?.name?.[0]?.toUpperCase() ?? "?"}
+                </span>
+              )}
+
+              <span className="sidebar-text min-w-0 flex-1 text-left">
+                <span className="block truncate text-xs font-semibold">{organizationName}</span>
+
+                <span className="mt-1 block text-[10px] text-sidebar-muted">
+                  {currentRole
+                    ? `${currentRole} workspace`
+                    : organizationsLoading
+                      ? "Loading..."
+                      : "No membership"}
+                </span>
+              </span>
+
+              <ChevronsUpDown className="sidebar-text size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+
+          <DropdownMenuContent align="start" className="w-60">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              Your organizations
+            </DropdownMenuLabel>
+
+            {organizationsLoading ? (
+              <DropdownMenuItem disabled>Loading organizations...</DropdownMenuItem>
+            ) : organizationError ? (
+              <DropdownMenuItem disabled className="whitespace-normal">
+                {organizationError}
+              </DropdownMenuItem>
+            ) : organizations.length === 0 ? (
+              <DropdownMenuItem disabled>No organizations found</DropdownMenuItem>
+            ) : (
+              organizations.map((organization) => {
+                const membershipRole =
+                  organization.id === currentOrganizationId ? currentRole : null;
+
+                return (
+                  <DropdownMenuItem
+                    key={organization.id}
+                    onClick={() => {
+                      switchOrganization(organization.id);
+                      setMobile(false);
+                    }}
+                  >
+                    {organization.logo_url ? (
+                      <img
+                        src={organization.logo_url}
+                        alt=""
+                        className="size-7 rounded-md object-cover"
+                      />
+                    ) : (
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold">
+                        {organization.name[0]?.toUpperCase() ?? "?"}
+                      </span>
+                    )}
 
                     <span className="min-w-0 flex-1 truncate">{organization.name}</span>
 
@@ -621,7 +727,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
           <div className="flex items-center gap-2 sm:gap-4">
             <span className="status status-contacted hidden sm:inline-flex">
               <span className="status-dot" />
-              Demo workspace
+              {currentOrganization?.name ?? "Your workspace"}
             </span>
 
             <Button

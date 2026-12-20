@@ -1,7 +1,10 @@
 SELECT
-  column_name,
-  data_type
-FROM information_schema.columns
-WHERE table_schema = 'public'
-  AND table_name = 'invitations'
-ORDER BY ordinal_position;
+  tablename,
+  policyname,
+  cmd,
+  qual,
+  with_check
+FROM pg_policies
+WHERE schemaname = 'public'
+  AND tablename IN ('profiles', 'organizations')
+ORDER BY tablename, policyname;
