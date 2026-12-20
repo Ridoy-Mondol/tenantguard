@@ -142,6 +142,19 @@ export async function POST(request: Request) {
           </div>
         `,
       });
+
+      const { error: notificationError } = await supabase.rpc("record_invitation_email_sent", {
+        _invitation_id: invitationId,
+      });
+
+      if (notificationError) {
+        // The email has already been sent. Do not report the whole
+        // invitation operation as failed or ask the admin to resend it.
+        console.error(
+          "Invitation email sent, but in-app notification creation failed:",
+          notificationError,
+        );
+      }
     } catch (emailError) {
       await supabase.rpc("revoke_org_invitation", {
         _invitation_id: invitationId,

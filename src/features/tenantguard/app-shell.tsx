@@ -25,6 +25,8 @@ import {
   CircleHelp,
   Building2,
   Sparkles,
+  Mail,
+  LockKeyhole,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -57,9 +59,63 @@ const publicPaths = [
   "/forgot-password",
   "/reset-password",
   "/invite/accept",
+  "/invite/accept-existing",
   "/invite/set-password",
   "/onboarding",
 ];
+
+interface AppNotification {
+  id: string;
+  organization_id: string | null;
+  type: "welcome" | "security" | "invitation" | "organization" | "lead";
+  title: string;
+  message: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  metadata: Record<string, unknown> | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+function getNotificationHref(notification: AppNotification) {
+  if (notification.type === "invitation" && notification.entity_id) {
+    return `/invite/accept-existing?invitation_id=${encodeURIComponent(notification.entity_id)}`;
+  }
+
+  if (notification.type === "lead" && notification.entity_id) {
+    return `/leads/${notification.entity_id}`;
+  }
+
+  if (notification.type === "organization") {
+    return "/team";
+  }
+
+  if (notification.type === "security") {
+    return "/security";
+  }
+
+  return "/";
+}
+
+function getNotificationIcon(type: AppNotification["type"]) {
+  switch (type) {
+    case "invitation":
+      return Mail;
+
+    case "organization":
+      return Users;
+
+    case "lead":
+      return ContactRound;
+
+    case "security":
+      return LockKeyhole;
+
+    case "welcome":
+    default:
+      return Sparkles;
+  }
+}
 
 export function Brand() {
   return (
@@ -67,6 +123,7 @@ export function Brand() {
       <span className="brand-mark">
         <ShieldCheck />
       </span>
+
       <span className="sidebar-text">
         TenantGuard<span className="text-success">.</span>
       </span>
@@ -103,14 +160,20 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
   } = useOrganization();
 
   const [supabase] = useState(() => createClient());
+
   const [leadCount, setLeadCount] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [help, setHelp] = useState(false);
-  const [read, setRead] = useState(false);
 
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
+
+  const unreadCount = notifications.filter((notification) => !notification.read_at).length;
+
+  // Fetch the real lead count for the current organization.
   useEffect(() => {
     let active = true;
 
@@ -141,6 +204,154 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
       active = false;
     };
   }, [currentOrganizationId, path, supabase]);
+
+  // Load notifications belonging to the authenticated user.
+  // Notifications from all organizations remain visible because
+  // invitations can exist before the user joins an organization.
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function loadNotifications(userId: string) {
+      const { data, error } = await supabase
+        .from("notifications")
+        .select(
+          [
+            "id",
+            "organization_id",
+            "type",
+            "title",
+            "message",
+            "entity_type",
+            "entity_id",
+            "metadata",
+            "read_at",
+            "created_at",
+          ].join(", "),
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(20);
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Failed to load notifications:", error);
+        return;
+      }
+
+      setNotifications((data ?? []) as unknown as AppNotification[]);
+    }
+
+    async function initializeNotifications() {
+      setNotificationsLoading(true);
+
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (error || !user) {
+        setNotifications([]);
+        setNotificationsLoading(false);
+        return;
+      }
+
+      await loadNotifications(user.id);
+
+      if (!active) return;
+
+      channel = supabase
+        .channel(`notifications-${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            void loadNotifications(user.id);
+          },
+        )
+        .subscribe();
+
+      setNotificationsLoading(false);
+    }
+
+    void initializeNotifications();
+
+    return () => {
+      active = false;
+
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [supabase]);
+
+  // Mark one notification as read.
+  async function markNotificationRead(notificationId: string) {
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) return;
+
+    const readAt = new Date().toISOString();
+
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read_at: readAt })
+      .eq("id", notificationId)
+      .eq("user_id", user.id)
+      .is("read_at", null);
+
+    if (error) {
+      console.error("Failed to mark notification as read:", error);
+      return;
+    }
+
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === notificationId ? { ...notification, read_at: readAt } : notification,
+      ),
+    );
+  }
+
+  // Mark every unread notification as read.
+  async function markAllNotificationsRead() {
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) return;
+
+    const readAt = new Date().toISOString();
+
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read_at: readAt })
+      .eq("user_id", user.id)
+      .is("read_at", null);
+
+    if (error) {
+      console.error("Failed to mark notifications as read:", error);
+      return;
+    }
+
+    setNotifications((current) =>
+      current.map((notification) => ({
+        ...notification,
+        read_at: notification.read_at ?? readAt,
+      })),
+    );
+  }
 
   const current = navigation.find((item) =>
     item.to === "/" ? path === "/" : path.startsWith(item.to),
@@ -274,6 +485,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
               className={`nav-link ${title === item.title ? "active" : ""}`}
             >
               <item.icon />
+
               <span className="sidebar-text">{item.title}</span>
 
               {item.to === "/leads" && <span className="nav-count">{leadCount}</span>}
@@ -422,53 +634,104 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
               <Search className="text-muted-foreground" />
             </Button>
 
+            {/* Real Supabase notifications */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="relative"
+                  aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
+                >
                   <Bell className="text-muted-foreground" />
 
-                  {!read && (
-                    <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />
+                  {unreadCount > 0 && (
+                    <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary" />
                   )}
                 </Button>
               </DropdownMenuTrigger>
 
-              <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuContent align="end" className="w-80">
                 <DropdownMenuLabel className="flex items-center justify-between">
-                  Notifications
-                  <span className="text-[10px] font-normal text-muted-foreground">
-                    Sample activity
-                  </span>
+                  <span>Notifications</span>
+
+                  {unreadCount > 0 && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {unreadCount} unread
+                    </span>
+                  )}
                 </DropdownMenuLabel>
 
                 <DropdownMenuSeparator />
 
-                {read ? (
+                {notificationsLoading ? (
+                  <div className="p-4 text-center text-xs text-muted-foreground">
+                    Loading notifications...
+                  </div>
+                ) : notifications.length === 0 ? (
                   <div className="p-4 text-center text-xs text-muted-foreground">
                     You're all caught up.
                   </div>
                 ) : (
                   <>
-                    <DropdownMenuItem asChild>
-                      <Link href="/leads/lead-1" className="py-3">
-                        <ContactRound />
-                        Olivia Rhye was qualified
-                      </Link>
-                    </DropdownMenuItem>
+                    <div className="max-h-96 overflow-y-auto">
+                      {notifications.map((notification) => {
+                        const NotificationIcon = getNotificationIcon(notification.type);
 
-                    <DropdownMenuItem asChild>
-                      <Link href="/security" className="py-3">
-                        <ShieldCheck />
-                        Security report is available
-                      </Link>
-                    </DropdownMenuItem>
+                        return (
+                          <DropdownMenuItem
+                            key={notification.id}
+                            asChild
+                            className="cursor-pointer items-start gap-3 whitespace-normal py-3"
+                          >
+                            <Link
+                              href={getNotificationHref(notification)}
+                              onClick={() => {
+                                if (!notification.read_at) {
+                                  void markNotificationRead(notification.id);
+                                }
+                              }}
+                            >
+                              <NotificationIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 
-                    <DropdownMenuSeparator />
+                              <span className="min-w-0 flex-1 space-y-1">
+                                <span className="flex items-center gap-2">
+                                  <span className="text-sm font-medium">{notification.title}</span>
 
-                    <DropdownMenuItem onClick={() => setRead(true)}>
-                      <Check />
-                      Mark all as read
-                    </DropdownMenuItem>
+                                  {!notification.read_at && (
+                                    <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                                  )}
+                                </span>
+
+                                <span className="block text-xs leading-relaxed text-muted-foreground">
+                                  {notification.message}
+                                </span>
+
+                                <span className="block text-[10px] text-muted-foreground">
+                                  {new Date(notification.created_at).toLocaleString()}
+                                </span>
+                              </span>
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </div>
+
+                    {unreadCount > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            void markAllNotificationsRead();
+                          }}
+                          className="justify-center text-xs"
+                        >
+                          <Check className="mr-2 size-3.5" />
+                          Mark all as read
+                        </DropdownMenuItem>
+                      </>
+                    )}
                   </>
                 )}
               </DropdownMenuContent>
