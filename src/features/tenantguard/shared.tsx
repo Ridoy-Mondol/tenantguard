@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useState, useEffect } from "react";
 import { ArrowUpRight, Loader2, Search, Inbox, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+
 export function pageHead(title: string, description: string) {
   return {
     meta: [
@@ -28,6 +29,7 @@ export function pageHead(title: string, description: string) {
     ],
   };
 }
+
 export function PageHeading({
   title,
   description,
@@ -47,6 +49,7 @@ export function PageHeading({
     </div>
   );
 }
+
 export function Panel({
   title,
   description,
@@ -75,25 +78,51 @@ export function Panel({
     </section>
   );
 }
+
 export function Avatar({
   name,
   tone = 0,
   large = false,
+  src,
 }: {
   name: string;
   tone?: number;
   large?: boolean;
+  src?: string | null;
 }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [src]);
+
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
-    <span className={`avatar ${large ? "!h-16 !w-16 !text-xl" : ""}`} data-tone={tone % 4}>
-      {name
-        .split(" ")
-        .map((part) => part[0])
-        .slice(0, 2)
-        .join("")}
+    <span
+      className={`avatar relative overflow-hidden ${large ? "!h-16 !w-16 !text-xl" : ""}`}
+      data-tone={tone % 4}
+    >
+      {src && !imageFailed ? (
+        <img
+          src={src}
+          alt={`${name}'s profile`}
+          className="absolute inset-0 size-full rounded-full object-cover"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        initials
+      )}
     </span>
   );
 }
+
 export function Status({ value, dot = true }: { value: string; dot?: boolean }) {
   return (
     <span className={`status status-${value.toLowerCase().replaceAll(" ", "-")}`}>
@@ -102,6 +131,7 @@ export function Status({ value, dot = true }: { value: string; dot?: boolean }) 
     </span>
   );
 }
+
 export function Metric({
   label,
   value,
@@ -134,6 +164,7 @@ export function Metric({
     </section>
   );
 }
+
 export function Field({
   label,
   children,
@@ -153,6 +184,7 @@ export function Field({
     </div>
   );
 }
+
 export function Choice({
   value,
   onChange,
@@ -181,6 +213,7 @@ export function Choice({
     </Select>
   );
 }
+
 export function SearchInput({
   value,
   onChange,
@@ -203,6 +236,7 @@ export function SearchInput({
     </div>
   );
 }
+
 export function EmptyState({
   title,
   description,
@@ -223,6 +257,7 @@ export function EmptyState({
     </div>
   );
 }
+
 export function SampleNotice({ children }: { children?: ReactNode }) {
   return (
     <div className="sample-notice">
@@ -233,6 +268,7 @@ export function SampleNotice({ children }: { children?: ReactNode }) {
     </div>
   );
 }
+
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -271,6 +307,7 @@ export function ConfirmDialog({
     </Dialog>
   );
 }
+
 export function LoadingButton({
   loading,
   children,
@@ -287,6 +324,7 @@ export function LoadingButton({
     </Button>
   );
 }
+
 export function formatDate(date: string) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
@@ -295,6 +333,7 @@ export function formatDate(date: string) {
     timeZone: "UTC",
   }).format(new Date(date));
 }
+
 export function NotConnectedDialog({
   open,
   onOpenChange,
@@ -319,6 +358,7 @@ export function NotConnectedDialog({
     </Dialog>
   );
 }
+
 export function usePendingAction() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

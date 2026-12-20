@@ -161,6 +161,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
 
   const [supabase] = useState(() => createClient());
 
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [leadCount, setLeadCount] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -172,6 +173,69 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
   const [notificationsLoading, setNotificationsLoading] = useState(true);
 
   const unreadCount = notifications.filter((notification) => !notification.read_at).length;
+
+  // Load the authenticated user's real profile photo.
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function loadProfileAvatar() {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (userError || !user) {
+        setProfileAvatarUrl(null);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("avatar_url")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!active) return;
+
+      if (error) {
+        console.error("Failed to load profile avatar:", error);
+        return;
+      }
+
+      setProfileAvatarUrl(data?.avatar_url ?? null);
+
+      channel = supabase
+        .channel(`profile-avatar-${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "profiles",
+            filter: `id=eq.${user.id}`,
+          },
+          (payload) => {
+            if (active) {
+              setProfileAvatarUrl((payload.new as { avatar_url: string | null }).avatar_url);
+            }
+          },
+        )
+        .subscribe();
+    }
+
+    void loadProfileAvatar();
+
+    return () => {
+      active = false;
+
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [supabase]);
 
   // Fetch the real lead count for the current organization.
   useEffect(() => {
@@ -388,92 +452,6 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
         </div>
 
         {/* Real Supabase organization switcher */}
-        {/* <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="sidebar"
-              className="org-switch"
-              aria-label="Switch organization"
-              disabled={organizationsLoading}
-            >
-              <span className="org-monogram">{currentOrganization?.name?.[0] ?? "?"}</span>
-
-              <span className="sidebar-text min-w-0 flex-1 text-left">
-                <span className="block truncate text-xs font-semibold">{organizationName}</span>
-
-                <span className="mt-1 block text-[10px] text-sidebar-muted">
-                  {currentRole
-                    ? `${currentRole} workspace`
-                    : organizationsLoading
-                      ? "Loading..."
-                      : "No membership"}
-                </span>
-              </span>
-
-              <ChevronsUpDown className="sidebar-text size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-
-          <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Your organizations
-            </DropdownMenuLabel>
-
-            {organizationsLoading ? (
-              <DropdownMenuItem disabled>Loading organizations...</DropdownMenuItem>
-            ) : organizationError ? (
-              <DropdownMenuItem disabled className="whitespace-normal">
-                {organizationError}
-              </DropdownMenuItem>
-            ) : organizations.length === 0 ? (
-              <DropdownMenuItem disabled>No organizations found</DropdownMenuItem>
-            ) : (
-              organizations.map((organization) => {
-                const membershipRole =
-                  organization.id === currentOrganizationId ? currentRole : null;
-
-                return (
-                  <DropdownMenuItem
-                    key={organization.id}
-                    onClick={() => {
-                      switchOrganization(organization.id);
-                      setMobile(false);
-                    }}
-                  >
-                    <Building2 />
-
-                    <span className="min-w-0 flex-1 truncate">{organization.name}</span>
-
-                    {membershipRole && (
-                      <span className="text-[10px] text-muted-foreground">{membershipRole}</span>
-                    )}
-
-                    {organization.id === currentOrganizationId && <Check className="ml-auto" />}
-                  </DropdownMenuItem>
-                );
-              })
-            )}
-
-            <DropdownMenuSeparator />
-
-            <DropdownMenuItem
-              onClick={() => void refreshOrganizations()}
-              disabled={organizationsLoading}
-            >
-              <Building2 />
-              Refresh organizations
-            </DropdownMenuItem>
-
-            <DropdownMenuItem asChild>
-              <Link href="/onboarding" onClick={() => setMobile(false)}>
-                <Plus />
-                Create organization
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu> */}
-
-        {/* Real Supabase organization switcher */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -652,7 +630,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
                 className="sidebar-profile h-auto w-full justify-start rounded-none"
                 aria-label="Open profile menu"
               >
-                <Avatar name={demo.profile.display_name} tone={2} />
+                <Avatar name={demo.profile.display_name} tone={2} src={profileAvatarUrl} />
 
                 <span className="sidebar-text min-w-0 flex-1 text-left">
                   <span className="block truncate text-xs font-semibold">
@@ -846,7 +824,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
             <div className="hidden h-6 w-px bg-border sm:block" />
 
             <Link href="/settings/profile" aria-label="Profile settings">
-              <Avatar name={demo.profile.display_name} tone={2} />
+              <Avatar name={demo.profile.display_name} tone={2} src={profileAvatarUrl} />
             </Link>
           </div>
         </header>
