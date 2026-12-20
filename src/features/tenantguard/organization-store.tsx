@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -40,6 +41,7 @@ const OrganizationContext = createContext<OrganizationContextValue | null>(null)
 
 export function OrganizationProvider({ children }: { children: ReactNode }) {
   const supabase = useMemo(() => createClient(), []);
+  const requestIdRef = useRef(0);
 
   const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
   const [memberships, setMemberships] = useState<OrganizationMembership[]>([]);
@@ -48,6 +50,21 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const refreshOrganizations = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
+    const isLatestRequest = () => requestId === requestIdRef.current;
+
+    const clearOrganizationState = () => {
+      if (!isLatestRequest()) return;
+
+      window.localStorage.removeItem("tenantguard:active-organization-user");
+
+      setOrganizations([]);
+      setMemberships([]);
+      setSelectedOrganizationId(null);
+      setError(null);
+    };
+
     setLoading(true);
     setError(null);
 
@@ -57,12 +74,18 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         error: userError,
       } = await supabase.auth.getUser();
 
+      if (!isLatestRequest()) return;
+
+      // No active session is an expected state after logout.
+      if (!user && (!userError || userError.name === "AuthSessionMissingError")) {
+        clearOrganizationState();
+        return;
+      }
+
       if (userError) throw userError;
 
       if (!user) {
-        setOrganizations([]);
-        setMemberships([]);
-        setSelectedOrganizationId(null);
+        clearOrganizationState();
         return;
       }
 
@@ -74,16 +97,22 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         .eq("user_id", user.id);
 
       if (membershipError) throw membershipError;
+      if (!isLatestRequest()) return;
 
       const userMemberships = (membershipData ?? []) as OrganizationMembership[];
 
       setMemberships(userMemberships);
 
-      const organizationIds = [...new Set(userMemberships.map((item) => item.organization_id))];
+      const organizationIds = [
+        ...new Set(userMemberships.map((membership) => membership.organization_id)),
+      ];
 
       if (organizationIds.length === 0) {
         setOrganizations([]);
         setSelectedOrganizationId(null);
+
+        window.localStorage.removeItem(`tenantguard:active-organization:${user.id}`);
+
         return;
       }
 
@@ -94,13 +123,13 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         .order("name");
 
       if (organizationError) throw organizationError;
+      if (!isLatestRequest()) return;
 
       const availableOrganizations = (organizationData ?? []) as OrganizationOption[];
 
       setOrganizations(availableOrganizations);
 
       const storageKey = `tenantguard:active-organization:${user.id}`;
-
       const savedOrganizationId = window.localStorage.getItem(storageKey);
 
       const validSavedOrganization = availableOrganizations.some(
@@ -119,36 +148,42 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
         window.localStorage.removeItem(storageKey);
       }
     } catch (err) {
+      if (!isLatestRequest()) return;
+
       console.error("Failed to load organizations:", err);
+
       setError("Unable to load your organizations. Please try again.");
       setOrganizations([]);
       setMemberships([]);
       setSelectedOrganizationId(null);
     } finally {
-      setLoading(false);
+      if (isLatestRequest()) {
+        setLoading(false);
+      }
     }
   }, [supabase]);
 
   useEffect(() => {
     let active = true;
 
-    const load = async () => {
+    const load = () => {
       if (!active) return;
-      await refreshOrganizations();
+      void refreshOrganizations();
     };
 
-    void load();
+    load();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-        void load();
+        load();
       }
     });
 
     return () => {
       active = false;
+      requestIdRef.current += 1;
       subscription.unsubscribe();
     };
   }, [refreshOrganizations, supabase]);
@@ -210,4 +245,3 @@ export function useOrganization() {
 
   return context;
 }
-

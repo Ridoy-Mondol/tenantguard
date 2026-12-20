@@ -1,40 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganization } from "./organization-store";
-import {
-  Upload,
-  Trash2,
-  ShieldCheck,
-  Mail,
-  Bell,
-  LockKeyhole,
-  AlertTriangle,
-  Monitor,
-} from "lucide-react";
+import { Upload, Trash2, ShieldCheck, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import {
-  PageHeading,
-  Panel,
-  Field,
-  Avatar,
-  SampleNotice,
-  ConfirmDialog,
-  LoadingButton,
-  usePendingAction,
-  NotConnectedDialog,
-} from "./shared";
+import { PageHeading, Panel, Field, Avatar, LoadingButton } from "./shared";
 import { PasswordInput } from "./auth";
-import { pendingIntegrations } from "@/services/tenantguard";
+
 export function SettingsTabs() {
   const path = usePathname();
+
   return (
     <nav className="settings-tabs" aria-label="Settings sections">
       {(
@@ -53,11 +34,12 @@ export function SettingsTabs() {
 }
 
 export function ProfileSettings() {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [userId, setUserId] = useState("");
   const [name, setName] = useState("");
+  const [originalName, setOriginalName] = useState("");
   const [email, setEmail] = useState("");
   const [originalEmail, setOriginalEmail] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -113,6 +95,7 @@ export function ProfileSettings() {
 
       setUserId(user.id);
       setName(initialName);
+      setOriginalName(initialName);
       setEmail(initialEmail);
       setOriginalEmail(initialEmail);
       setPhoto(initialPhoto);
@@ -145,9 +128,11 @@ export function ProfileSettings() {
 
     if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
       setPhotoError("Choose a PNG, JPEG, or WebP image under 5 MB.");
+
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
+
       return;
     }
 
@@ -168,7 +153,7 @@ export function ProfileSettings() {
       URL.revokeObjectURL(photo);
     }
 
-    setName((current) => current);
+    setName(originalName);
     setEmail(originalEmail);
     setPhoto(originalPhoto);
     setSelectedFile(null);
@@ -228,8 +213,6 @@ export function ProfileSettings() {
         const { data: publicUrlData } = supabase.storage.from("avatars").getPublicUrl(uploadedPath);
 
         nextPhoto = publicUrlData.publicUrl;
-      } else if (photo === null) {
-        nextPhoto = null;
       }
 
       const { error: updateError } = await supabase
@@ -252,6 +235,8 @@ export function ProfileSettings() {
         });
 
         if (emailError) {
+          setEmail(originalEmail);
+
           toast.error("Profile saved, but email update failed", {
             description: emailError.message,
           });
@@ -283,6 +268,7 @@ export function ProfileSettings() {
       }
 
       setName(trimmedName);
+      setOriginalName(trimmedName);
       setPhoto(nextPhoto);
       setOriginalPhoto(nextPhoto);
       setSelectedFile(null);
@@ -312,7 +298,9 @@ export function ProfileSettings() {
           title="Settings"
           description="Manage your personal profile and account information."
         />
+
         <SettingsTabs />
+
         <div className="max-w-3xl">
           <Panel title="Personal information">
             <div className="p-6 text-sm text-muted-foreground">Loading your profile...</div>
@@ -453,8 +441,23 @@ export function OrganizationSettings() {
   const [removeLogo, setRemoveLogo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [selectedLogoPreview, setSelectedLogoPreview] = useState<string | null>(null);
 
   const admin = currentRole === "Admin";
+
+  useEffect(() => {
+    if (!selectedFile) {
+      setSelectedLogoPreview(null);
+      return;
+    }
+
+    const preview = URL.createObjectURL(selectedFile);
+    setSelectedLogoPreview(preview);
+
+    return () => {
+      URL.revokeObjectURL(preview);
+    };
+  }, [selectedFile]);
 
   useEffect(() => {
     if (!currentOrganization) return;
@@ -473,11 +476,21 @@ export function OrganizationSettings() {
 
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       setError("Choose a PNG, JPEG, or WebP image.");
+
+      if (fileInput.current) {
+        fileInput.current.value = "";
+      }
+
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
       setError("The organization logo must be 2 MB or smaller.");
+
+      if (fileInput.current) {
+        fileInput.current.value = "";
+      }
+
       return;
     }
 
@@ -564,7 +577,6 @@ export function OrganizationSettings() {
 
       if (updateError) throw updateError;
 
-      // Remove the old logo only after the database update succeeds.
       if (previousLogoPath && (selectedFile || removeLogo)) {
         const { error: deleteError } = await supabase.storage
           .from("organization-logos")
@@ -590,7 +602,6 @@ export function OrganizationSettings() {
     } catch (err) {
       console.error("Failed to update organization:", err);
 
-      // Clean up a newly uploaded logo if the database update failed.
       if (uploadedPath) {
         await supabase.storage.from("organization-logos").remove([uploadedPath]);
       }
@@ -617,7 +628,7 @@ export function OrganizationSettings() {
     );
   }
 
-  const previewUrl = selectedFile ? URL.createObjectURL(selectedFile) : removeLogo ? null : logoUrl;
+  const previewUrl = selectedLogoPreview ?? (removeLogo ? null : logoUrl);
 
   return (
     <>
@@ -627,11 +638,9 @@ export function OrganizationSettings() {
 
       <div className="max-w-3xl">
         {!admin && (
-          <div className="mb-5">
-            <SampleNotice>
-              Only organization admins can update these settings. You can view your organization's
-              details as a member.
-            </SampleNotice>
+          <div className="mb-5 rounded-lg border p-4 text-xs text-muted-foreground">
+            Only organization admins can update these settings. You can view your organization's
+            details as a member.
           </div>
         )}
 
@@ -787,26 +796,122 @@ export function OrganizationSettings() {
 }
 
 export function AccountSettings() {
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [validation, setValidation] = useState("");
-  const pending = usePendingAction();
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [unconnected, setUnconnected] = useState("");
-  function submit(e: FormEvent) {
+  const [saving, setSaving] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
     setValidation("");
+
+    if (!current || !password || !confirm) {
+      setValidation("Please complete all password fields.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setValidation("Your new password must be at least 8 characters.");
+      return;
+    }
+
     if (password !== confirm) {
       setValidation("Your new passwords do not match.");
       return;
     }
-    void pending.run(() => pendingIntegrations.updatePassword(password, current));
+
+    if (current === password) {
+      setValidation("Your new password must be different from your current password.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError || !user?.email) {
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      // Verify the current password before allowing the password change.
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: current,
+      });
+
+      if (verifyError) {
+        throw new Error("Your current password is incorrect.");
+      }
+
+      const { error: updateError } = await supabase.auth.updateUser({
+        password,
+      });
+
+      if (updateError) {
+        throw new Error(updateError.message);
+      }
+
+      setCurrent("");
+      setPassword("");
+      setConfirm("");
+
+      toast.success("Password updated", {
+        description: "Your account password has been updated successfully.",
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unable to update your password. Please try again.";
+
+      setValidation(message);
+      toast.error("Password update failed", {
+        description: message,
+      });
+    } finally {
+      setSaving(false);
+    }
   }
+
+  async function logout() {
+    setLoggingOut(true);
+
+    const { error } = await supabase.auth.signOut({
+      scope: "local",
+    });
+
+    if (error) {
+      setLoggingOut(false);
+
+      toast.error("Logout failed", {
+        description: error.message,
+      });
+
+      return;
+    }
+
+    toast.success("Logged out", {
+      description: "You have been signed out successfully.",
+    });
+
+    router.replace("/login");
+    router.refresh();
+  }
+
   return (
     <>
       <PageHeading title="Settings" description="Keep your account and security in good shape." />
+
       <SettingsTabs />
+
       <div className="max-w-3xl">
         <Panel
           title="Change password"
@@ -814,8 +919,14 @@ export function AccountSettings() {
         >
           <form onSubmit={submit} className="space-y-5 p-6">
             <Field label="Current password" htmlFor="current-password">
-              <PasswordInput id="current-password" value={current} onChange={setCurrent} />
+              <PasswordInput
+                id="current-password"
+                value={current}
+                onChange={setCurrent}
+                autoComplete="current-password"
+              />
             </Field>
+
             <div className="form-grid">
               <Field label="New password" htmlFor="new-password">
                 <PasswordInput
@@ -825,6 +936,7 @@ export function AccountSettings() {
                   autoComplete="new-password"
                 />
               </Field>
+
               <Field label="Confirm new password" htmlFor="confirm-password">
                 <PasswordInput
                   id="confirm-password"
@@ -834,99 +946,35 @@ export function AccountSettings() {
                 />
               </Field>
             </div>
-            {(validation || pending.error) && (
+
+            {validation && (
               <p role="alert" className="form-error">
-                {validation || pending.error}
+                {validation}
               </p>
             )}
-            <SampleNotice>
-              Password changes are not connected. No credentials will be updated.
-            </SampleNotice>
+
             <div className="form-actions">
-              <LoadingButton loading={pending.loading}>Update password</LoadingButton>
+              <LoadingButton loading={saving}>Update password</LoadingButton>
             </div>
           </form>
         </Panel>
-        <div className="mt-6">
-          <Panel title="Connected accounts" description="Sign-in providers for your account.">
-            <div className="flex flex-wrap items-center gap-4 p-6">
-              <span className="flex size-10 items-center justify-center rounded-lg border text-lg font-bold text-primary">
-                G
-              </span>
-              <div className="flex-1">
-                <h3 className="text-xs font-semibold">Google</h3>
-                <p className="mt-1 text-xs text-muted-foreground">Not connected</p>
-              </div>
-              <Button variant="outline" onClick={() => setUnconnected("Google sign-in")}>
-                Connect Google
-              </Button>
-            </div>
-          </Panel>
-        </div>
-        <div className="mt-6">
-          <Panel title="Active sessions">
-            <div className="flex items-center gap-3 p-6">
-              <Monitor className="size-5 text-muted-foreground" />
-              <div>
-                <h3 className="text-xs font-semibold">No authenticated session</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  You’re browsing a sample workspace, not a signed-in account.
-                </p>
-              </div>
-            </div>
-          </Panel>
-        </div>
-        <div className="mt-7 rounded-lg border border-destructive/20 p-6">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-destructive">
-            <AlertTriangle className="size-4" />
-            Delete account
+
+        <div className="mt-7 rounded-lg border p-6">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <LogOut className="size-4 text-muted-foreground" />
+            Sign out
           </h2>
+
           <p className="mb-4 mt-2 text-xs leading-relaxed text-muted-foreground">
-            In the connected application, account deletion is permanent. No real account can be
-            deleted from this preview.
+            Sign out of your TenantGuard account on this device.
           </p>
-          <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
-            <Trash2 />
-            Delete account
+
+          <Button type="button" variant="outline" onClick={logout} disabled={loggingOut}>
+            <LogOut className="size-4" />
+            {loggingOut ? "Signing out..." : "Log out"}
           </Button>
         </div>
       </div>
-      <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title="Delete your account?"
-        description="Account deletion is not connected. Continuing will not delete any real account, organization, or data."
-        action="Continue"
-        onConfirm={() => setUnconnected("Account deletion")}
-      />
-      <NotConnectedDialog
-        open={!!unconnected}
-        onOpenChange={(open) => {
-          if (!open) setUnconnected("");
-        }}
-        service={unconnected}
-      />
     </>
-  );
-}
-function Preference({
-  title,
-  description,
-  checked,
-  onChange,
-}: {
-  title: string;
-  description: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-5 py-5">
-      <div>
-        <h3 className="text-xs font-medium">{title}</h3>
-        <p className="mt-1 text-[11px] text-muted-foreground">{description}</p>
-      </div>
-      <Switch aria-label={title} checked={checked} onCheckedChange={onChange} />
-    </div>
   );
 }
