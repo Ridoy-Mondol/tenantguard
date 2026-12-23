@@ -1,12 +1,3 @@
-SELECT
-  id,
-  user_id,
-  organization_id,
-  type,
-  title,
-  message,
-  read_at,
-  created_at
-FROM public.notifications
-ORDER BY created_at DESC
-LIMIT 50;
+SELECT event_id, status
+FROM public.stripe_webhook_events
+WHERE event_id LIKE 'tg_test_%';
