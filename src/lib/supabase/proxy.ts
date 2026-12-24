@@ -38,7 +38,16 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   // Routes that require authentication.
-  const protectedRoutes = ["/", "/onboarding", "/security", "/settings", "/team"];
+  const protectedRoutes = [
+    "/",
+    "/billing",
+    "/invite/accept-existing",
+    "/leads",
+    "/onboarding",
+    "/security",
+    "/settings",
+    "/team",
+  ];
 
   const isProtectedRoute = protectedRoutes.some((route) =>
     route === "/" ? pathname === "/" : pathname === route || pathname.startsWith(`${route}/`),

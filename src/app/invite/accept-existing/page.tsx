@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowLeft,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -14,6 +16,8 @@ import {
   UserRound,
   XCircle,
 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 
 interface InvitationDetails {
@@ -31,20 +35,26 @@ interface InvitationDetails {
 
 function getInitials(value: string) {
   const parts = value.trim().split(/\s+/).filter(Boolean);
+
   const first = parts[0];
+
+  if (!first) return "?";
+  if (parts.length === 1) return first.slice(0, 2).toUpperCase();
+
   const last = parts[parts.length - 1];
 
-  if (!first || !last) return "?";
-  if (parts.length === 1) return first.slice(0, 2).toUpperCase();
+  if (!last) return first.slice(0, 2).toUpperCase();
 
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }
 
 function getRelativeExpiry(expiresAt: string) {
   const diffMs = new Date(expiresAt).getTime() - Date.now();
+
   if (Number.isNaN(diffMs) || diffMs <= 0) return "Expired";
 
   const hours = Math.floor(diffMs / (1000 * 60 * 60));
+
   if (hours < 1) return "Expires in less than an hour";
   if (hours < 24) return `Expires in ${hours} ${hours === 1 ? "hour" : "hours"}`;
 
@@ -83,7 +93,6 @@ export default function AcceptExistingInvitationPage() {
 
       if (userError || !user) {
         const next = `/invite/accept-existing?invitation_id=${encodeURIComponent(invitationId)}`;
-
         router.replace(`/login?next=${encodeURIComponent(next)}`);
         return;
       }
@@ -100,19 +109,27 @@ export default function AcceptExistingInvitationPage() {
         return;
       }
 
+      if (!data) {
+        setError("This invitation could not be found.");
+        setLoading(false);
+        return;
+      }
+
       setInvitation(data as unknown as InvitationDetails);
       setLoading(false);
     }
 
-    loadInvitation();
+    void loadInvitation();
 
     return () => {
       active = false;
     };
   }, [invitationId, router]);
 
+  const unavailable = !invitation || invitation.status !== "pending" || invitation.is_expired;
+
   async function acceptInvitation() {
-    if (!invitationId || !invitation) return;
+    if (!invitationId || !invitation || unavailable) return;
 
     setAccepting(true);
     setError("");
@@ -133,9 +150,7 @@ export default function AcceptExistingInvitationPage() {
         _invitation_id: invitationId,
       });
 
-      if (acceptError) {
-        throw acceptError;
-      }
+      if (acceptError) throw acceptError;
 
       const result = data as {
         success?: boolean;
@@ -157,8 +172,6 @@ export default function AcceptExistingInvitationPage() {
     }
   }
 
-  const unavailable = !invitation || invitation.status !== "pending" || invitation.is_expired;
-
   const formattedExpiry = invitation?.expires_at
     ? new Intl.DateTimeFormat(undefined, {
         dateStyle: "long",
@@ -169,123 +182,111 @@ export default function AcceptExistingInvitationPage() {
   const relativeExpiry = invitation?.expires_at ? getRelativeExpiry(invitation.expires_at) : "";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
-      {/* Soft brand glow behind the card */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-gradient-to-b from-primary/10 via-primary/[0.03] to-transparent"
-      />
-
-      <div className="relative w-full max-w-xl">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+      <div className="w-full max-w-xl">
         {/* Brand */}
         <div className="mb-8 flex items-center justify-center gap-2.5">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/25">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <ShieldCheck className="size-5" />
           </div>
           <span className="text-xl font-bold tracking-tight">TenantGuard</span>
         </div>
 
-        <div
-          className="overflow-hidden rounded-3xl border bg-card shadow-xl shadow-black/[0.06]"
-          aria-busy={loading}
-        >
+        <div className="rounded-xl border bg-card p-6 shadow-sm sm:p-8">
+          {/* Return to home */}
+          <Button asChild variant="ghost" size="sm" className="mb-7 -ml-2">
+            <Link href="/">
+              <ArrowLeft className="size-4" />
+              Return to home
+            </Link>
+          </Button>
+
+          <div className="mb-6">
+            <h1 className="text-2xl font-semibold tracking-tight">Organization invitation</h1>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Review your invitation details and join your team&apos;s TenantGuard workspace.
+            </p>
+          </div>
+
           {loading ? (
             <LoadingState />
           ) : error && !invitation ? (
-            <div className="p-6 sm:p-8">
-              <div
-                role="alert"
-                className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5"
-              >
-                <div className="flex items-start gap-3">
-                  <XCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
-                  <div>
-                    <p className="font-semibold text-destructive">Unable to load invitation</p>
-                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{error}</p>
-                  </div>
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/5 p-4"
+            >
+              <div className="flex items-start gap-3">
+                <XCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
+                <div>
+                  <p className="text-sm font-semibold text-destructive">
+                    Unable to load invitation
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{error}</p>
                 </div>
               </div>
             </div>
           ) : invitation ? (
-            <>
-              {/* Pass header */}
-              <div className="relative px-6 pb-9 pt-10 text-center sm:px-10">
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/[0.07] to-transparent"
-                />
-
-                <div className="relative">
+            <div className="space-y-6">
+              {/* Organization */}
+              <section className="rounded-lg border bg-muted/20 p-5">
+                <div className="flex items-center gap-4">
                   <div
-                    className={`mx-auto flex size-24 items-center justify-center rounded-3xl text-3xl font-bold shadow-lg ${
-                      unavailable
-                        ? "bg-muted text-muted-foreground shadow-black/5"
-                        : "bg-primary text-primary-foreground shadow-primary/30"
+                    className={`flex size-14 shrink-0 items-center justify-center rounded-xl text-lg font-semibold ${
+                      unavailable ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
                     }`}
                   >
                     {getInitials(invitation.organization_name)}
                   </div>
 
-                  <p className="mt-5 text-sm text-muted-foreground">
-                    You&apos;ve been invited to join
-                  </p>
-
-                  <h1 className="mt-1.5 break-words text-3xl font-bold tracking-tight sm:text-4xl">
-                    {invitation.organization_name}
-                  </h1>
-
-                  <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium capitalize text-primary">
-                    <ShieldCheck className="size-3.5" />
-                    {invitation.role}
+                  <div className="min-w-0">
+                    <p className="text-sm text-muted-foreground">
+                      You&apos;ve been invited to join
+                    </p>
+                    <h2 className="mt-1 break-words text-xl font-semibold tracking-tight">
+                      {invitation.organization_name}
+                    </h2>
+                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-xs font-medium capitalize text-primary">
+                      <ShieldCheck className="size-3.5" />
+                      {invitation.role}
+                    </span>
                   </div>
                 </div>
-              </div>
+              </section>
 
-              {/* Ticket-style perforation */}
-              <div className="relative" aria-hidden>
-                <div className="mx-6 border-t-2 border-dashed border-border sm:mx-8" />
-                <div className="absolute -left-3 -top-3 size-6 rounded-full border bg-background" />
-                <div className="absolute -right-3 -top-3 size-6 rounded-full border bg-background" />
-              </div>
-
-              {/* Details */}
-              <div className="space-y-6 px-6 pb-7 pt-8 sm:px-10 sm:pb-10">
-                {unavailable && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4"
-                  >
-                    <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
-                    <div className="text-sm">
-                      <p className="font-semibold text-destructive">
-                        {invitation.status !== "pending"
-                          ? `Invitation ${invitation.status}`
-                          : "Invitation expired"}
-                      </p>
-                      <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                        {invitation.status !== "pending"
-                          ? `This invitation is ${invitation.status} and can no longer be accepted.`
-                          : "Ask the organization administrator to send you a new invitation."}
-                      </p>
-                    </div>
+              {/* Invitation status */}
+              {unavailable && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
+                >
+                  <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
+                  <div className="text-sm">
+                    <p className="font-semibold text-destructive">
+                      {invitation.status !== "pending"
+                        ? `Invitation ${invitation.status}`
+                        : "Invitation expired"}
+                    </p>
+                    <p className="mt-1 leading-relaxed text-muted-foreground">
+                      {invitation.status !== "pending"
+                        ? `This invitation is ${invitation.status} and can no longer be accepted.`
+                        : "Ask the organization administrator to send you a new invitation."}
+                    </p>
                   </div>
-                )}
+                </div>
+              )}
 
-                <dl className="divide-y rounded-2xl border bg-muted/20">
+              {/* Invitation details */}
+              <section>
+                <h3 className="mb-3 text-sm font-semibold">Invitation details</h3>
+
+                <dl className="divide-y rounded-lg border">
                   <DetailRow icon={<UserRound className="size-4" />} label="Invited by">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                        {getInitials(invitation.inviter_name)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">{invitation.inviter_name}</p>
-                        {invitation.inviter_email && (
-                          <p className="truncate text-xs text-muted-foreground">
-                            {invitation.inviter_email}
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                    <p className="font-medium">{invitation.inviter_name}</p>
+                    {invitation.inviter_email && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {invitation.inviter_email}
+                      </p>
+                    )}
                   </DetailRow>
 
                   <DetailRow icon={<Mail className="size-4" />} label="Sent to">
@@ -299,67 +300,67 @@ export default function AcceptExistingInvitationPage() {
                   <DetailRow icon={<CalendarClock className="size-4" />} label="Valid until">
                     <p className="font-medium">{formattedExpiry}</p>
                     {!unavailable && (
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                      <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                         <Clock className="size-3" />
                         {relativeExpiry}
                       </p>
                     )}
                   </DetailRow>
                 </dl>
+              </section>
 
-                <div className="flex items-start gap-3 rounded-2xl bg-muted/50 p-4">
-                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    Make sure you&apos;re signed in with{" "}
-                    <span className="break-all font-medium text-foreground">
-                      {invitation.email}
-                    </span>
-                    . Only the account linked to this email can accept the invitation.
-                  </p>
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
-                  >
-                    <XCircle className="mt-0.5 size-4 shrink-0" />
-                    <span className="leading-relaxed">{error}</span>
-                  </div>
-                )}
-
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={acceptInvitation}
-                    disabled={accepting || unavailable}
-                    className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-reduce:transition-none"
-                  >
-                    {accepting ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        Accepting invitation...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="size-4" />
-                        Accept invitation
-                      </>
-                    )}
-                  </button>
-
-                  {!unavailable && (
-                    <p className="text-center text-xs text-muted-foreground">
-                      By accepting, you&apos;ll become a member of{" "}
-                      <span className="font-medium text-foreground">
-                        {invitation.organization_name}
-                      </span>
-                      .
-                    </p>
-                  )}
-                </div>
+              {/* Account reminder */}
+              <div className="flex items-start gap-3 rounded-lg bg-muted/50 p-4">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Make sure you&apos;re signed in with{" "}
+                  <span className="break-all font-medium text-foreground">{invitation.email}</span>.
+                  Only the account linked to this email can accept the invitation.
+                </p>
               </div>
-            </>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+                >
+                  <XCircle className="mt-0.5 size-4 shrink-0" />
+                  <span className="leading-relaxed">{error}</span>
+                </div>
+              )}
+
+              {/* Accept invitation */}
+              <div className="space-y-3">
+                <Button
+                  type="button"
+                  onClick={acceptInvitation}
+                  disabled={accepting || unavailable}
+                  className="h-11 w-full"
+                >
+                  {accepting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Accepting invitation...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="size-4" />
+                      Accept invitation
+                    </>
+                  )}
+                </Button>
+
+                {!unavailable && (
+                  <p className="text-center text-xs text-muted-foreground">
+                    By accepting, you&apos;ll become a member of{" "}
+                    <span className="font-medium text-foreground">
+                      {invitation.organization_name}
+                    </span>
+                    .
+                  </p>
+                )}
+              </div>
+            </div>
           ) : null}
         </div>
 
@@ -376,15 +377,16 @@ function DetailRow({
   label,
   children,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3.5 px-4 py-4 sm:px-5">
-      <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground ring-1 ring-border">
+    <div className="flex items-start gap-3 px-4 py-3.5">
+      <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
         {icon}
       </div>
+
       <div className="min-w-0 flex-1">
         <dt className="mb-0.5 text-xs text-muted-foreground">{label}</dt>
         <dd className="text-sm">{children}</dd>
@@ -395,18 +397,16 @@ function DetailRow({
 
 function LoadingState() {
   return (
-    <div className="animate-pulse" role="status" aria-label="Loading invitation details">
-      <div className="flex flex-col items-center px-6 pb-8 pt-9">
-        <div className="size-20 rounded-2xl bg-muted" />
-        <div className="mt-5 h-3.5 w-36 rounded bg-muted" />
-        <div className="mt-3 h-8 w-56 rounded bg-muted" />
-        <div className="mt-4 h-7 w-20 rounded-full bg-muted" />
-      </div>
-      <div className="mx-6 border-t-2 border-dashed border-border" />
-      <div className="space-y-4 px-6 pb-8 pt-7">
-        <div className="h-52 rounded-2xl bg-muted/60" />
-        <div className="h-12 rounded-xl bg-muted" />
-      </div>
+    <div
+      className="flex flex-col items-center rounded-lg border bg-muted/20 px-6 py-12 text-center"
+      role="status"
+      aria-label="Loading invitation details"
+    >
+      <Loader2 className="size-7 animate-spin text-primary" />
+      <p className="mt-4 text-sm font-medium">Loading invitation</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Please wait while we retrieve the invitation details.
+      </p>
     </div>
   );
 }

@@ -302,7 +302,9 @@ export function BillingPage() {
                   <p className="mt-2 text-xs text-muted-foreground">
                     {subscription.cancelAtPeriodEnd
                       ? "Subscription ends on "
-                      : "Next billing date: "}
+                      : subscription.status === "canceled"
+                        ? "Subscription ended on "
+                        : "Next billing date: "}
                     {formatDate(subscription.currentPeriodEnd)}
                   </p>
                 )}
