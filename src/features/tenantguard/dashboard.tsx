@@ -16,6 +16,7 @@ import {
   Check,
   Clock,
   RefreshCw,
+  CreditCard,
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
@@ -140,6 +141,15 @@ function getActivityDescription(activity: ActivityItem) {
     invitation_accepted: "accepted an invitation",
     invitation_revoked: "revoked an invitation",
     invitation_expired: "An invitation expired",
+
+    subscription_activated: "activated the Pro subscription",
+    subscription_downgrade_scheduled: "scheduled a plan downgrade",
+    subscription_cancellation_scheduled: "scheduled subscription cancellation",
+    subscription_cancellation_reversed: "reversed scheduled subscription cancellation",
+    subscription_canceled: "canceled the subscription",
+    subscription_renewed: "renewed the Pro subscription",
+    subscription_payment_failed: "recorded a failed subscription payment",
+    subscription_payment_recovered: "recorded successful subscription payment recovery",
   };
 
   return (
@@ -149,20 +159,24 @@ function getActivityDescription(activity: ActivityItem) {
 }
 
 function getActivityIcon(action: string) {
-  const normalized = action.toLowerCase();
+  const normalizedAction = action.toLowerCase();
 
-  if (normalized.includes("create") || normalized.includes("insert")) {
+  if (normalizedAction.startsWith("subscription_")) {
+    return <CreditCard />;
+  }
+
+  if (normalizedAction.includes("create") || normalizedAction.includes("insert")) {
     return <Plus />;
   }
 
-  if (normalized.includes("role") || normalized.includes("member")) {
+  if (normalizedAction.includes("role") || normalizedAction.includes("member")) {
     return <UserPlus />;
   }
 
   if (
-    normalized.includes("convert") ||
-    normalized.includes("qualify") ||
-    normalized.includes("accept")
+    normalizedAction.includes("convert") ||
+    normalizedAction.includes("qualify") ||
+    normalizedAction.includes("accept")
   ) {
     return <Check />;
   }
