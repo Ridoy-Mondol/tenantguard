@@ -15,14 +15,12 @@ import {
   ArrowUpRight,
   Mail,
   CheckCircle2,
-  Loader2,
   Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Field, LoadingButton, Panel, SampleNotice, usePendingAction } from "./shared";
-// import { pendingIntegrations } from "@/services/tenantguard";
+import { Field, LoadingButton, Panel, usePendingAction } from "./shared";
 import { Brand } from "./app-shell";
 export type AuthMode = "login" | "signup" | "forgot" | "reset" | "invite-password";
 
@@ -541,13 +539,6 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 Back to sign in
               </Link>
             )}
-          </div>
-
-          <div className="mt-8">
-            <SampleNotice>
-              Authentication is connected to your Supabase project. Email confirmation and recovery
-              depend on your Supabase Auth configuration.
-            </SampleNotice>
           </div>
         </div>
       </main>

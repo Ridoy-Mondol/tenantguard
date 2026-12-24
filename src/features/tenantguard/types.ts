@@ -82,27 +82,8 @@ export interface StripeWebhookEvent {
   processed_at: string | null;
 }
 
-export interface SecurityFinding {
-  id: string;
-  title: string;
-  table: string;
-  severity: "Critical" | "High" | "Medium";
-  description: string;
-  before: "Failed";
-  after: "Passed" | "Failed";
-  fix: string;
-}
-
 export const leadStatuses: LeadStatus[] = ["New", "Contacted", "Qualified", "Converted", "Lost"];
 
 export function canManageMembers(role: Role) {
   return role === "Admin";
-}
-
-export function selectOrganizationLeads(leads: Lead[], organizationId: string) {
-  return leads.filter((lead) => lead.organization_id === organizationId);
-}
-
-export function selectLeadNotes(notes: LeadNote[], organizationId: string, leadId: string) {
-  return notes.filter((note) => note.organization_id === organizationId && note.lead_id === leadId);
 }

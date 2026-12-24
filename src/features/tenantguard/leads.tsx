@@ -23,7 +23,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -53,16 +52,7 @@ import {
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganization } from "./organization-store";
-import { useDemo } from "./demo-store";
-import {
-  leadStatuses,
-  selectOrganizationLeads,
-  selectLeadNotes,
-  type Lead,
-  type LeadStatus,
-  LeadNoteRecord,
-  type LeadNote,
-} from "./types";
+import { leadStatuses, type Lead, type LeadStatus, LeadNoteRecord } from "./types";
 
 export function LeadsTable({
   leads,

@@ -21,7 +21,6 @@ import {
   Search,
   ArrowUpRight,
   Check,
-  LogIn,
   CircleHelp,
   Building2,
   Sparkles,
@@ -42,7 +41,6 @@ import {
 
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, SearchInput, Status, EmptyState } from "./shared";
-import { useDemo } from "./demo-store";
 import { OrganizationProvider, useOrganization } from "./organization-store";
 
 const navigation = [
@@ -155,8 +153,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function AppShellContent({ children, path }: { children: ReactNode; path: string }) {
-  const demo = useDemo();
-
   const {
     organizations,
     currentOrganization,
@@ -170,6 +166,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
 
   const [supabase] = useState(() => createClient());
 
+  const [profileDisplayName, setProfileDisplayName] = useState("User");
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [leadCount, setLeadCount] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
@@ -259,12 +256,12 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
     };
   }, [currentOrganizationId, search, searchOpen, supabase]);
 
-  // Load the authenticated user's real profile photo.
+  // Load the authenticated user's real profile information.
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    async function loadProfileAvatar() {
+    async function loadProfile() {
       const {
         data: { user },
         error: userError,
@@ -273,27 +270,29 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
       if (!active) return;
 
       if (userError || !user) {
+        setProfileDisplayName("User");
         setProfileAvatarUrl(null);
         return;
       }
 
       const { data, error } = await supabase
         .from("profiles")
-        .select("avatar_url")
+        .select("full_name, email, avatar_url")
         .eq("id", user.id)
         .maybeSingle();
 
       if (!active) return;
 
       if (error) {
-        console.error("Failed to load profile avatar:", error);
+        console.error("Failed to load profile:", error);
         return;
       }
 
+      setProfileDisplayName(data?.full_name?.trim() || data?.email?.trim() || user.email || "User");
       setProfileAvatarUrl(data?.avatar_url ?? null);
 
       channel = supabase
-        .channel(`profile-avatar-${user.id}`)
+        .channel(`profile-${user.id}`)
         .on(
           "postgres_changes",
           {
@@ -303,15 +302,24 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
             filter: `id=eq.${user.id}`,
           },
           (payload) => {
-            if (active) {
-              setProfileAvatarUrl((payload.new as { avatar_url: string | null }).avatar_url);
-            }
+            if (!active) return;
+
+            const profile = payload.new as {
+              full_name: string | null;
+              email: string | null;
+              avatar_url: string | null;
+            };
+
+            setProfileDisplayName(
+              profile.full_name?.trim() || profile.email?.trim() || user.email || "User",
+            );
+            setProfileAvatarUrl(profile.avatar_url ?? null);
           },
         )
         .subscribe();
     }
 
-    void loadProfileAvatar();
+    void loadProfile();
 
     return () => {
       active = false;
@@ -702,50 +710,6 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
               Explore Pro <ArrowUpRight className="size-3.5" />
             </Link>
           </div>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="sidebar"
-                className="sidebar-profile h-auto w-full justify-start rounded-none"
-                aria-label="Open profile menu"
-              >
-                <Avatar name={demo.profile.display_name} tone={2} src={profileAvatarUrl} />
-
-                <span className="sidebar-text min-w-0 flex-1 text-left">
-                  <span className="block truncate text-xs font-semibold">
-                    {demo.profile.display_name}
-                  </span>
-
-                  <span className="mt-1 block truncate text-[10px] text-sidebar-muted">
-                    {demo.profile.email}
-                  </span>
-                </span>
-
-                <ChevronsUpDown className="sidebar-text !size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuContent side="top" className="w-56">
-              <DropdownMenuLabel>Sample profile</DropdownMenuLabel>
-
-              <DropdownMenuItem asChild>
-                <Link href="/settings/profile">
-                  <Settings />
-                  Profile settings
-                </Link>
-              </DropdownMenuItem>
-
-              <DropdownMenuSeparator />
-
-              <DropdownMenuItem asChild>
-                <Link href="/login">
-                  <LogIn />
-                  View sign-in
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </aside>
 
@@ -904,7 +868,7 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
             <div className="hidden h-6 w-px bg-border sm:block" />
 
             <Link href="/settings/profile" aria-label="Profile settings">
-              <Avatar name={demo.profile.display_name} tone={2} src={profileAvatarUrl} />
+              <Avatar name={profileDisplayName} tone={2} src={profileAvatarUrl} />
             </Link>
           </div>
         </header>

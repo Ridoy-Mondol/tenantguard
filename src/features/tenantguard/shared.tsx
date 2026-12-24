@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useEffect } from "react";
-import { ArrowUpRight, Loader2, Search, Inbox, Info } from "lucide-react";
+import { ArrowUpRight, Loader2, Search, Inbox } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,19 +16,6 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-
-export function pageHead(title: string, description: string) {
-  return {
-    meta: [
-      { title: `${title} · TenantGuard` },
-      { name: "description", content: description },
-      { property: "og:title", content: `${title} · TenantGuard` },
-      { property: "og:description", content: description },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  };
-}
 
 export function PageHeading({
   title,
@@ -258,17 +245,6 @@ export function EmptyState({
   );
 }
 
-export function SampleNotice({ children }: { children?: ReactNode }) {
-  return (
-    <div className="sample-notice">
-      <Info className="size-4 shrink-0" />
-      <span>
-        {children ?? "Sample data only. Changes in this preview are temporary and reset on reload."}
-      </span>
-    </div>
-  );
-}
-
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -332,31 +308,6 @@ export function formatDate(date: string) {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(date));
-}
-
-export function NotConnectedDialog({
-  open,
-  onOpenChange,
-  service,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  service: string;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100%-32px)] rounded-lg">
-        <DialogTitle>{service} is not connected</DialogTitle>
-        <DialogDescription>
-          No request has been sent. This frontend is ready for the real integration; no account,
-          payment, or subscription has been changed.
-        </DialogDescription>
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)}>Got it</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 export function usePendingAction() {
