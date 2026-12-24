@@ -50,7 +50,7 @@ const navigation = [
   { title: "Leads", to: "/leads", icon: ContactRound },
   { title: "Team members", to: "/team", icon: Users },
   { title: "Billing", to: "/billing", icon: CreditCard },
-  { title: "Security report", to: "/security", icon: ShieldCheck },
+  { title: "Security reports", to: "/security", icon: ShieldCheck },
 ] as const;
 
 const publicPaths = [
@@ -63,6 +63,15 @@ const publicPaths = [
   "/invite/set-password",
   "/onboarding",
 ];
+
+interface SearchLead {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  status: string;
+  created_at: string;
+}
 
 interface AppNotification {
   id: string;
@@ -167,12 +176,88 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
   const [mobile, setMobile] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchLead[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(true);
 
   const unreadCount = notifications.filter((notification) => !notification.read_at).length;
+
+  // Search real leads, always scoped to the active organization.
+  useEffect(() => {
+    if (!searchOpen) return;
+
+    let active = true;
+    setSearchLoading(true);
+    setSearchError(null);
+
+    const timeout = window.setTimeout(async () => {
+      if (!currentOrganizationId) {
+        if (active) {
+          setSearchResults([]);
+          setSearchLoading(false);
+        }
+        return;
+      }
+
+      const columns = ["name", "email", "company"] as const;
+      const term = search.trim();
+
+      const requests = term
+        ? await Promise.all(
+            columns.map((column) =>
+              supabase
+                .from("leads")
+                .select("id, name, email, company, status, created_at")
+                .eq("organization_id", currentOrganizationId)
+                .ilike(column, `%${term}%`)
+                .order("created_at", { ascending: false })
+                .limit(8),
+            ),
+          )
+        : [
+            await supabase
+              .from("leads")
+              .select("id, name, email, company, status, created_at")
+              .eq("organization_id", currentOrganizationId)
+              .order("created_at", { ascending: false })
+              .limit(8),
+          ];
+
+      if (!active) return;
+
+      const failedRequest = requests.find((result) => result.error);
+      if (failedRequest?.error) {
+        console.error("Failed to search workspace leads:", failedRequest.error);
+        setSearchResults([]);
+        setSearchError("Couldn't search leads right now. Please try again.");
+        setSearchLoading(false);
+        return;
+      }
+
+      const uniqueLeads = new Map<string, SearchLead>();
+      for (const result of requests) {
+        for (const lead of result.data ?? []) {
+          uniqueLeads.set(lead.id, lead as SearchLead);
+        }
+      }
+
+      setSearchResults(
+        [...uniqueLeads.values()]
+          .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+          .slice(0, 8),
+      );
+      setSearchLoading(false);
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [currentOrganizationId, search, searchOpen, supabase]);
 
   // Load the authenticated user's real profile photo.
   useEffect(() => {
@@ -422,11 +507,6 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
   );
 
   const title = current?.title ?? (path.startsWith("/settings") ? "Settings" : "TenantGuard");
-
-  // Demo leads are not mixed into real organizations.
-  const leads = currentOrganizationId
-    ? demo.leads.filter((lead) => lead.organization_id === currentOrganizationId)
-    : [];
 
   const organizationName =
     currentOrganization?.name ??
@@ -843,22 +923,33 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
         </main>
       </div>
 
-      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+      <Dialog
+        open={searchOpen}
+        onOpenChange={(open) => {
+          setSearchOpen(open);
+          if (!open) {
+            setSearch("");
+            setSearchResults([]);
+            setSearchError(null);
+          }
+        }}
+      >
         <DialogContent className="w-[calc(100%-32px)] rounded-lg">
           <DialogTitle>Search workspace</DialogTitle>
 
-          <DialogDescription>Leads in {organizationName}</DialogDescription>
+          <DialogDescription>
+            Search leads in {organizationName} by name, email, or company.
+          </DialogDescription>
 
           <SearchInput value={search} onChange={setSearch} />
 
           <div className="max-h-72 overflow-auto">
-            {leads
-              .filter((lead) =>
-                `${lead.name} ${lead.company} ${lead.email}`
-                  .toLowerCase()
-                  .includes(search.toLowerCase()),
-              )
-              .map((lead) => (
+            {searchLoading ? (
+              <p className="p-4 text-center text-xs text-muted-foreground">Searching leads...</p>
+            ) : searchError ? (
+              <p className="p-4 text-center text-xs text-destructive">{searchError}</p>
+            ) : searchResults.length > 0 ? (
+              searchResults.map((lead) => (
                 <Link
                   href={`/leads/${lead.id}`}
                   key={lead.id}
@@ -867,21 +958,26 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
                 >
                   <Avatar name={lead.name} />
 
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{lead.name}</p>
-
-                    <p className="text-xs text-muted-foreground">{lead.company}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{lead.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {lead.company} · {lead.email}
+                    </p>
                   </div>
 
                   <Status value={lead.status} />
                 </Link>
-              ))}
-
-            {!leads.some((lead) =>
-              `${lead.name} ${lead.company} ${lead.email}`
-                .toLowerCase()
-                .includes(search.toLowerCase()),
-            ) && <EmptyState title="No results" description="No leads match this search." />}
+              ))
+            ) : (
+              <EmptyState
+                title="No results"
+                description={
+                  search.trim()
+                    ? "No leads match that name, email, or company."
+                    : "No leads have been added to this organization yet."
+                }
+              />
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -890,23 +986,24 @@ function AppShellContent({ children, path }: { children: ReactNode; path: string
         <DialogContent className="w-[calc(100%-32px)] rounded-lg">
           <DialogTitle>Help & support</DialogTitle>
 
-          <DialogDescription>TenantGuard preview workspace</DialogDescription>
+          <DialogDescription>TenantGuard workspace</DialogDescription>
 
           <div className="space-y-4 text-sm leading-relaxed">
             <p>
-              This workspace contains fictional organizations, contacts, and security reports.
-              Changes last for this session only.
+              TenantGuard brings your organization's leads, team access, subscription billing, and
+              security controls together in one workspace.
             </p>
 
             <p className="text-muted-foreground">
-              Authentication, database operations, email invitations, and Stripe billing have not
-              been connected. No real security tests have run.
+              For help with workspace access or organization settings, contact your organization's
+              administrator. Administrators can manage team invitations, member roles, and billing
+              from the workspace.
             </p>
 
             <Button asChild variant="outline" onClick={() => setHelp(false)}>
               <Link href="/security">
                 <ShieldCheck />
-                View sample security report
+                View security controls
               </Link>
             </Button>
           </div>
