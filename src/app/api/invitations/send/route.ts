@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     const transporter = nodemailer.createTransport({
       host: smtpHost,
       port: smtpPort,
-      secure: false,
+      secure: smtpPort === 465,
       ...(process.env["SMTP_USER"]
         ? {
             auth: {
