@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -62,7 +62,7 @@ function getRelativeExpiry(expiresAt: string) {
   return `Expires in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-export default function AcceptExistingInvitationPage() {
+function AcceptExistingInvitationContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const invitationId = searchParams.get("invitation_id");
@@ -369,6 +369,14 @@ export default function AcceptExistingInvitationPage() {
         </p>
       </div>
     </main>
+  );
+}
+
+export default function AcceptExistingInvitationPage() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <AcceptExistingInvitationContent />
+    </Suspense>
   );
 }
 
