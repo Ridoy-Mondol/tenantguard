@@ -397,7 +397,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         <div className="auth-form">
           <Link href="/" className="mb-10 flex items-center gap-2 text-xs text-muted-foreground">
             <ArrowLeft className="size-3.5" />
-            Back to sample workspace
+            Back to workspace
           </Link>
 
           <div className="mb-5 text-primary">
@@ -486,11 +486,11 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
             )}
 
             {mode === "reset" && !recovery && (
-              <div className="sample-notice">
+              <div className="notice">
                 <Mail className="size-4 shrink-0" />
                 <span>
-                  No valid recovery session is active. Request a new password reset link before
-                  changing your password.
+                  Your password reset link is invalid or has expired. Please request a new one to
+                  reset your password.
                 </span>
               </div>
             )}

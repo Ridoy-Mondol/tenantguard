@@ -3,7 +3,7 @@ import { pageMetadata } from "../metadata";
 
 export const metadata = pageMetadata(
   "Create organization",
-  "Create a sample TenantGuard organization and preview its administrator onboarding.",
+  "Create a TenantGuard organization and preview its administrator onboarding.",
 );
 
 export default function OnboardingRoute() {

@@ -3,7 +3,7 @@ import { pageMetadata } from "../../metadata";
 
 export const metadata = pageMetadata(
   "My profile",
-  "Personal information and notification preferences for your TenantGuard sample profile.",
+  "Personal information and notification preferences for your TenantGuard profile.",
 );
 
 export default function ProfileSettingsRoute() {

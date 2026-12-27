@@ -3,7 +3,7 @@ import { pageMetadata } from "../../metadata";
 
 export const metadata = pageMetadata(
   "Add lead",
-  "Create a lead in your TenantGuard sample workspace.",
+  "Create a lead in your TenantGuard workspace.",
 );
 
 export default function NewLeadRoute() {

@@ -697,7 +697,7 @@
     font-size: 12px;
     line-height: 1.6;
   }
-  .sample-notice {
+  .notice {
     font-size: 11px;
     line-height: 1.6;
     color: var(--muted-foreground);
