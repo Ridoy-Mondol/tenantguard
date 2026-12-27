@@ -33,7 +33,7 @@ It was developed and extensively tested using Stripe test mode.
 
 **Project scope:** Subscription billing and payment lifecycle integration for an existing multi-tenant SaaS application.
 
-**Implementation status:** Completed and verified in local Stripe test mode. Production live payments have not yet been enabled.
+**Implementation status:** Completed and deployed. Subscription and webhook functionality was tested using Stripe test mode. The application and its broader test cases were also verified against the production deployment. Live Stripe payment processing is not claimed.
 
 ---
 
@@ -1109,42 +1109,40 @@ The local signing secret is not the production webhook signing secret.
 
 ---
 
-# 15. Production readiness and next steps
+# 15. Deployment Status and Further Improvements
 
-The subscription integration is complete and verified in Stripe test mode.
+TenantGuard is deployed and operational on Vercel.
 
-Before accepting real payments, the deployment needs its own production Stripe configuration.
+The Stripe subscription integration is implemented and verified using Stripe test mode. It supports Checkout, Customer Portal, subscription synchronization, webhook signature verification, and database-backed webhook idempotency.
 
-### Production checklist
+### Current deployment status
 
-- [ ] Deploy the application with HTTPS.
-- [ ] Configure the live Stripe Pro monthly product and Price.
-- [ ] Configure the live Stripe secret key.
-- [ ] Configure the production webhook signing secret.
-- [ ] Register the production webhook endpoint.
-- [ ] Subscribe the endpoint to all six supported event types.
-- [ ] Configure production environment variables.
-- [ ] Apply the required Supabase migrations to the production database.
-- [ ] Verify production webhook delivery.
-- [ ] Perform a controlled live-mode checkout.
-- [ ] Verify subscription synchronization and invoice history in production.
+- Application deployed on Vercel.
+- Stripe subscription functionality tested using Stripe test-mode credentials.
+- Documented billing and webhook-hardening scenarios passed in test mode.
+- Broader application and security test cases were also verified against the production deployment.
+- Live Stripe payment processing has not been enabled or claimed.
+- No live customer transactions are claimed.
 
-Test-mode credentials, Price IDs, and webhook signing secrets must never be reused as production credentials.
+### Requirements before enabling live payments
 
-### Further improvements
+- Configure Stripe live-mode API credentials.
+- Configure the live-mode webhook signing secret and endpoint.
+- Verify required production environment variables.
+- Confirm all required database migrations are applied to the hosted database.
+- Verify live-mode webhook delivery and subscription synchronization.
+- Perform controlled end-to-end verification before accepting live payments.
 
-Potential improvements beyond the completed integration include:
+### Potential future improvements
 
 - Automated regression tests for billing API routes.
-- Automated webhook integration tests.
-- Operational monitoring and alerts for failed webhook events.
-- A controlled administrative workflow for investigating and replaying failed events.
-- Production observability for subscription reconciliation.
-- Additional subscription intervals and plan configurations if product requirements expand.
+- Dedicated webhook integration tests.
+- Monitoring and alerting for webhook failures.
+- Administrative webhook event replay tools.
+- Additional subscription plans and pricing options.
+- Enhanced subscription reconciliation observability.
 
-These are future enhancements, not features claimed as already completed.
-
----
+These improvements are potential future enhancements, not unfinished requirements for the documented test-mode implementation.
 
 # 16. What this integration demonstrates
 
@@ -1221,6 +1219,8 @@ The result is a subscription billing implementation that handles the normal cust
 
 **Environment tested:** Stripe test mode
 
-**Implementation status:** Completed and verified locally
+**Application deployment:** Vercel production deployment
 
-*This is an independent portfolio implementation. The Stripe integration was tested in test mode; no claim is made that live customer payments or production transactions have occurred.*
+**Implementation status:** Completed and deployed; Stripe billing verified in test mode.
+
+*This is an independent portfolio implementation. Stripe subscription and webhook functionality was verified using test-mode transactions. No claim is made that live customer payments or live production transactions have occurred.*
