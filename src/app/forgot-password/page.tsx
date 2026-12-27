@@ -3,7 +3,7 @@ import { pageMetadata } from "../metadata";
 
 export const metadata = pageMetadata(
   "Forgot password",
-  "Request password recovery for TenantGuard. Email recovery integration is not yet connected.",
+  "Request a password reset link to regain access to your TenantGuard account.",
 );
 
 export default function ForgotPasswordRoute() {

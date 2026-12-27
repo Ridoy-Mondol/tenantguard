@@ -3,7 +3,7 @@ import { pageMetadata } from "../../metadata";
 
 export const metadata = pageMetadata(
   "Account & security",
-  "TenantGuard password, connected-account, session, and account settings.",
+  "Manage your TenantGuard account password and sign out of your account.",
 );
 
 export default function AccountSettingsRoute() {

@@ -3,7 +3,7 @@ import { pageMetadata } from "../metadata";
 
 export const metadata = pageMetadata(
   "Create account",
-  "Create your TenantGuard account. This is a complete unconnected signup interface.",
+  "Create your TenantGuard account to get started with your organization workspace.",
 );
 
 export default function SignupRoute() {

@@ -3,7 +3,7 @@ import { pageMetadata } from "../metadata";
 
 export const metadata = pageMetadata(
   "Reset password",
-  "Set a new TenantGuard password using a recovery link once authentication is connected.",
+  "Create a new password for your TenantGuard account.",
 );
 
 export default function ResetPasswordRoute() {

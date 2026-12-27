@@ -3,7 +3,7 @@ import { pageMetadata } from "../metadata";
 
 export const metadata = pageMetadata(
   "Sign in",
-  "Sign in to your TenantGuard organization. Authentication integration is not yet connected.",
+  "Sign in to your TenantGuard account to access your organization workspace.",
 );
 
 export default function LoginRoute() {
