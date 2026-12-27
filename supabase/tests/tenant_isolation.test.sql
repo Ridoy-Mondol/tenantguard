@@ -1,6 +1,7 @@
+
 BEGIN;
 
-SELECT extensions.plan(16);
+SELECT extensions.plan(26);
 
 -- =========================================================
 -- 1. FIXTURES
@@ -135,6 +136,38 @@ VALUES
     'organization',
     'f1000000-0000-4000-8000-000000000002'
 );
+
+-- Dedicated activity-log fixtures for organization isolation tests.
+INSERT INTO public.activity_logs (
+    id,
+    organization_id,
+    actor_id,
+    action,
+    entity_type
+)
+VALUES
+(
+    'f5000000-0000-4000-8000-000000000001',
+    'f2000000-0000-4000-8000-000000000001',
+    'f1000000-0000-4000-8000-000000000001',
+    'rls_test_activity_a',
+    'test'
+),
+(
+    'f5000000-0000-4000-8000-000000000002',
+    'f2000000-0000-4000-8000-000000000002',
+    'f1000000-0000-4000-8000-000000000003',
+    'rls_test_activity_b',
+    'test'
+);
+
+-- Ensure both organizations have a subscription fixture.
+-- Organization creation may already have created these rows.
+INSERT INTO public.subscriptions (organization_id)
+VALUES
+    ('f2000000-0000-4000-8000-000000000001'),
+    ('f2000000-0000-4000-8000-000000000002')
+ON CONFLICT (organization_id) DO NOTHING;
 
 -- =========================================================
 -- 2. AUTHENTICATED USER: ORGANIZATION A ADMIN
@@ -301,7 +334,124 @@ SELECT extensions.is(
 );
 
 -- =========================================================
--- 3. AUTHENTICATED USER: ORGANIZATION A MEMBER
+-- 3. PROFILE PRIVACY
+-- =========================================================
+
+-- Admin A can read their own profile and their teammate's profile.
+SELECT extensions.ok(
+    (
+        SELECT COUNT(*) = 2
+        FROM public.profiles
+        WHERE id IN (
+            'f1000000-0000-4000-8000-000000000001',
+            'f1000000-0000-4000-8000-000000000002'
+        )
+    ),
+    'Admin A can read their own and their teammate profile'
+);
+
+-- Admin A cannot read an unrelated user's profile.
+SELECT extensions.is(
+    (
+        SELECT COUNT(*)
+        FROM public.profiles
+        WHERE id = 'f1000000-0000-4000-8000-000000000003'
+    ),
+    0::bigint,
+    'Admin A cannot read Admin B profile in another organization'
+);
+
+-- =========================================================
+-- 4. ACTIVITY LOG ISOLATION
+-- =========================================================
+
+-- Admin A can read the activity log from Organization A.
+SELECT extensions.is(
+    (
+        SELECT COUNT(*)
+        FROM public.activity_logs
+        WHERE id = 'f5000000-0000-4000-8000-000000000001'
+    ),
+    1::bigint,
+    'Admin A can read Organization A activity logs'
+);
+
+-- Admin A cannot read the activity log from Organization B.
+SELECT extensions.is(
+    (
+        SELECT COUNT(*)
+        FROM public.activity_logs
+        WHERE id = 'f5000000-0000-4000-8000-000000000002'
+    ),
+    0::bigint,
+    'Admin A cannot read Organization B activity logs'
+);
+
+-- =========================================================
+-- 5. SUBSCRIPTION AUTHORIZATION
+-- =========================================================
+
+-- Organization A admin can read its subscription.
+SELECT extensions.is(
+    (
+        SELECT COUNT(*)
+        FROM public.subscriptions
+        WHERE organization_id = 'f2000000-0000-4000-8000-000000000001'
+    ),
+    1::bigint,
+    'Admin A can read Organization A subscription'
+);
+
+-- =========================================================
+-- 6. SERVICE-MANAGED TABLE ACCESS
+-- =========================================================
+
+-- Authenticated users cannot read invitations.
+SELECT extensions.throws_ok(
+    $$
+        SELECT id
+        FROM public.invitations
+    $$,
+    '42501'::char(5),
+    NULL::text,
+    'Authenticated users cannot read invitation records'
+);
+
+-- Authenticated users cannot modify invitations.
+SELECT extensions.throws_ok(
+    $$
+        UPDATE public.invitations
+        SET status = status
+    $$,
+    '42501'::char(5),
+    NULL::text,
+    'Authenticated users cannot update invitation records'
+);
+
+-- Authenticated users cannot read Stripe webhook events.
+SELECT extensions.throws_ok(
+    $$
+        SELECT id
+        FROM public.stripe_webhook_events
+    $$,
+    '42501'::char(5),
+    NULL::text,
+    'Authenticated users cannot read Stripe webhook events'
+);
+
+-- Authenticated users cannot modify Stripe webhook events.
+SELECT extensions.throws_ok(
+    $$
+        UPDATE public.stripe_webhook_events
+        SET attempts = attempts
+    $$,
+    '42501'::char(5),
+    NULL::text,
+    'Authenticated users cannot update Stripe webhook events'
+);
+
+-- =========================================================
+-- 7. AUTHENTICATED USER: ORGANIZATION A MEMBER
 -- =========================================================
 
 SELECT set_config(
@@ -362,8 +512,19 @@ SELECT extensions.is(
     'Member A cannot remove the organization admin'
 );
 
+-- A regular member cannot read organization subscriptions.
+SELECT extensions.is(
+    (
+        SELECT COUNT(*)
+        FROM public.subscriptions
+        WHERE organization_id = 'f2000000-0000-4000-8000-000000000001'
+    ),
+    0::bigint,
+    'Member A cannot read Organization A subscription'
+);
+
 -- =========================================================
--- 4. FINISH AND ROLLBACK
+-- 8. FINISH AND ROLLBACK
 -- =========================================================
 
 SELECT * FROM extensions.finish(FALSE);

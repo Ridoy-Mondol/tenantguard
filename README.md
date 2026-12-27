@@ -97,7 +97,7 @@ The project was verified through automated application tests, database-level sec
 | Verification | Result |
 |---|---|
 | Automated route-file tests (Vitest) | 16 passed |
-| Automated PostgreSQL RLS and tenant-isolation assertions (pgTAP) | 16 passed |
+| Automated PostgreSQL RLS and tenant-isolation assertions (pgTAP) | 26 passed |
 | Local database migration and privilege checks | Passed |
 | PostgreSQL function permission checks | Passed |
 | Supabase schema lint | Passed |
@@ -105,7 +105,7 @@ The project was verified through automated application tests, database-level sec
 | Stripe billing scenarios | 12 passed in Stripe Sandbox |
 | Additional webhook-hardening scenarios | 5 passed in Stripe Sandbox |
 
-**Automated testing scope:** The 16 Vitest tests verify route-file existence. The separate pgTAP suite contains 16 PostgreSQL assertions covering selected RLS policies and tenant-isolation boundaries, including cross-organization lead access, membership visibility, note visibility, notification ownership, and member restrictions.
+**Automated testing scope:** The 16 Vitest tests verify route-file existence. The separate pgTAP suite contains 26 PostgreSQL assertions covering selected RLS policies, tenant-isolation boundaries, profile privacy, activity-log isolation, admin-only subscription visibility, and authenticated access restrictions on invitation and Stripe webhook event records.
 
 These tests do not constitute exhaustive application security testing. Production application and security tests were manual. Stripe billing scenarios used Stripe Sandbox; live payment processing has not been enabled or claimed.
 

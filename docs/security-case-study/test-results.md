@@ -9,7 +9,7 @@ Stripe subscription and webhook behavior was tested separately in the TenantGuar
 | Test category | Result |
 |---|---|
 | Automated application route tests (Vitest) | 16 passed |
-| Automated PostgreSQL RLS tests (pgTAP) | 16 assertions passed |
+| Automated PostgreSQL RLS tests (pgTAP) | 26 assertions passed |
 | Local database privilege verification | PASS |
 | Local PostgreSQL function permission verification | PASS |
 | Local Supabase schema lint | PASS |
@@ -17,7 +17,7 @@ Stripe subscription and webhook behavior was tested separately in the TenantGuar
 | Stripe billing scenarios | 12 passed in Stripe Sandbox |
 | Additional webhook-hardening scenarios | 5 passed in Stripe Sandbox |
 
-**Automated test total: 32 passing tests and assertions across two suites.**
+**Automated test total: 42 passing tests and assertions across two suites.**
 
 ## 2. Automated Application Tests
 
@@ -53,7 +53,7 @@ These tests verify route-file existence. They do not perform functional UI testi
 
 **Test file:** `supabase/tests/tenant_isolation.test.sql`
 
-The database test suite runs against the local Supabase PostgreSQL database. It creates test users, organizations, leads, notes, and notifications inside a transaction and rolls back the test fixtures afterward.
+The database test suite runs against the local Supabase PostgreSQL database. It creates test users, organizations, leads, notes, notifications, activity logs, and subscription fixtures inside a transaction and rolls back the test fixtures afterward.
 
 ### Coverage
 
@@ -63,13 +63,18 @@ The database test suite runs against the local Supabase PostgreSQL database. It 
 - Private note visibility and organization-visible notes.
 - Notification ownership and update restrictions.
 - Member restrictions on removing an organization administrator.
+- Profile privacy, including own-profile, teammate-profile, and unrelated-organization visibility.
+- Organization-level activity-log isolation.
+- Admin-only subscription visibility.
+- Prevention of authenticated access to service-managed invitation records.
+- Prevention of authenticated access to Stripe webhook event records.
 
 ### Result
 
 | Metric | Result |
 |---|---:|
 | Test files | 1 passed |
-| Assertions | 16 passed |
+| Assertions | 26 passed |
 | Assertions failed | 0 |
 
 **Command:**
@@ -80,11 +85,11 @@ npx supabase test db
 
 **Environment:** Local Supabase database. The command was run without `--remote`.
 
-**Result:** All 16 PostgreSQL security assertions passed.
+**Result:** All 26 PostgreSQL security assertions passed.
 
 ### Coverage limitation
 
-These tests cover selected RLS policies and tenant-isolation boundaries. They do not represent exhaustive coverage of every database policy, RPC function, application authorization path, or possible security scenario.
+These tests cover selected RLS policies, tenant-isolation boundaries, and application-role access restrictions. They do not represent exhaustive coverage of every database policy, RPC function, application authorization path, or possible security scenario.
 
 ## 4. Database Privilege Verification
 
@@ -146,7 +151,7 @@ After the local implementation and security verification, the application and se
 
 This records the production verification separately from the automated test suites.
 
-The 16 Vitest route tests and 16 pgTAP assertions should not be interpreted as automated coverage of all production application and security scenarios.
+The 16 Vitest route tests and 26 pgTAP assertions should not be interpreted as automated coverage of all production application and security scenarios.
 
 ## 7. Stripe Billing Tests
 
@@ -193,8 +198,8 @@ These billing scenarios were tested using Stripe Sandbox (TenantGuard sandbox). 
 
 The documented verification demonstrates:
 
-- The application route structure is covered by passing automated tests.
-- Selected PostgreSQL RLS and tenant-isolation boundaries are covered by 16 passing pgTAP assertions.
+- The application route structure is covered by 16 passing automated tests.
+- Selected PostgreSQL RLS and tenant-isolation boundaries are covered by 26 passing pgTAP assertions.
 - Database table privileges were reviewed and hardened.
 - PostgreSQL function execution permissions were reviewed and hardened.
 - The Supabase schema linter passed.
