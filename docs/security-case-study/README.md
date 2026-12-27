@@ -56,12 +56,12 @@ The findings, remediation details, and supporting evidence are documented in the
 | PostgreSQL function permission verification | Passed |
 | Supabase schema lint | Passed |
 | Production application and security test cases | Passed; no changes required |
-| Stripe billing scenarios | 12 passed in Stripe test mode |
-| Additional webhook-hardening scenarios | 5 passed in Stripe test mode |
+| Stripe billing scenarios | 12 passed in Stripe Sandbox |
+| Additional webhook-hardening scenarios | 5 passed in Stripe Sandbox |
 
 The automated Vitest suite checks the existence of 16 expected application routes. It is not an automated RLS or tenant-isolation test suite.
 
-Production application and security scenarios were manually executed. Stripe billing and webhook-hardening scenarios were verified in test mode; this does not represent live payment processing.
+Production application and security scenarios were manually executed. Stripe billing and webhook-hardening scenarios were verified using the TenantGuard sandbox environment in Stripe; this does not represent live payment processing.
 
 ## Documentation
 
@@ -80,4 +80,4 @@ The `screenshots/` directory contains database permission and schema-lint eviden
 
 The application is implemented and deployed. The documented security remediations have been applied and verified locally, and the reported application and security test cases have passed in production.
 
-Stripe subscription billing was verified in test mode. Live payment processing is not claimed as part of this case study.
+Stripe subscription billing was verified using the TenantGuard sandbox environment in Stripe. Live payment processing is not claimed as part of this case study.

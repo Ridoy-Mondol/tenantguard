@@ -4,7 +4,7 @@
 
 TenantGuard was verified through automated route tests, local database security checks, and manual application and security testing against the production deployment.
 
-Stripe subscription and webhook behavior was tested separately in Stripe test mode.
+Stripe subscription and webhook behavior was tested separately in the TenantGuard sandbox environment in Stripe.
 
 | Test category | Result |
 |---|---|
@@ -13,8 +13,8 @@ Stripe subscription and webhook behavior was tested separately in Stripe test mo
 | Local PostgreSQL function permission verification | PASS |
 | Local Supabase schema lint | PASS |
 | Manual production application and security test cases | Passed |
-| Stripe billing scenarios | 12 passed in test mode |
-| Additional webhook-hardening scenarios | 5 passed in test mode |
+| Stripe billing scenarios | 12 passed in Stripe Sandbox |
+| Additional webhook-hardening scenarios | 5 passed in Stripe Sandbox |
 
 ## 2. Automated Application Tests
 
@@ -108,7 +108,7 @@ The 16 route tests should not be interpreted as automated coverage of these prod
 
 ## 6. Stripe Billing Tests
 
-Stripe billing was verified in Stripe test mode.
+Stripe billing was verified in the TenantGuard sandbox environment in Stripe.
 
 ### Billing scenarios
 
@@ -145,7 +145,7 @@ The concurrency, failure-recovery, and stale-claim scenarios were controlled dat
 
 ### Stripe environment limitation
 
-These billing scenarios were tested using Stripe test mode. They demonstrate test-mode subscription and webhook behavior, not live payment processing or live customer transactions.
+These billing scenarios were tested using Stripe Sandbox (TenantGuard sandbox). They demonstrate sandbox subscription and webhook behavior, not live payment processing or live customer transactions.
 
 ## 7. Overall Result
 

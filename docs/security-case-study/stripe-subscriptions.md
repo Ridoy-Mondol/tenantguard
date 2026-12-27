@@ -7,7 +7,7 @@ This case study documents the Stripe subscription billing system I implemented f
 
 The integration covers the complete subscription lifecycle: customer creation, Checkout Sessions, subscription management, invoice history, webhook verification, subscription synchronization, duplicate-event protection, payment recovery, and organization-level billing authorization.
 
-It was developed and extensively tested using Stripe test mode.
+It was developed and extensively tested using the TenantGuard sandbox environment in Stripe.
 
 <details>
 </details>
@@ -29,11 +29,11 @@ It was developed and extensively tested using Stripe test mode.
 | Idempotency | Database-backed event claiming |
 | Subscription synchronization | Stripe API to Supabase |
 | Pricing | $19 USD/month for Pro |
-| Environment | Stripe test mode |
+| Environment | Stripe Sandbox (TenantGuard sandbox) |
 
 **Project scope:** Subscription billing and payment lifecycle integration for an existing multi-tenant SaaS application.
 
-**Implementation status:** Completed and deployed. Subscription and webhook functionality was tested using Stripe test mode. The application and its broader test cases were also verified against the production deployment. Live Stripe payment processing is not claimed.
+**Implementation status:** Completed and deployed. Subscription and webhook functionality was tested using the TenantGuard sandbox environment in Stripe. The application and its broader test cases were also verified against the production deployment. Live Stripe payment processing is not claimed.
 
 ---
 
@@ -78,7 +78,7 @@ STRIPE_PRO_MONTHLY_PRICE_ID=price_...
 
 Stripe Checkout is configured in subscription mode, using the configured monthly Price ID.
 
-The integration was tested using Stripe test mode. Stripe may display localized currency information through its pricing features, but the configured base Price is $19 USD per month.
+The Stripe subscription integration is implemented and verified using Stripe Sandbox. Stripe may display localized currency information through its pricing features, but the configured base Price is $19 USD per month.
 
 # 3. Integration architecture
 
@@ -655,7 +655,7 @@ These controls protect the integration against common webhook and authorization 
 
 # 12. Complete testing and verification results
 
-The integration was tested through actual TenantGuard application flows and Stripe test-mode events.
+The integration was tested through actual TenantGuard application flows and Stripe Sandbox events.
 
 I tested the complete billing lifecycle rather than relying only on a successful Checkout redirect.
 
@@ -665,7 +665,7 @@ I tested the complete billing lifecycle rather than relying only on a successful
 
 | # | Test case | Test procedure | Verified result |
 |---:|---|---|---|
-| 1 | Pro upgrade | Started a Pro subscription through TenantGuard Checkout using Stripe test mode. | Stripe created the subscription, and TenantGuard displayed Pro / Active with $19/month pricing. |
+| 1 | Pro upgrade | Started a Pro subscription through TenantGuard Checkout using the TenantGuard sandbox environment in Stripe. | Stripe created the subscription, and TenantGuard displayed Pro / Active with $19/month pricing. |
 | 2 | Scheduled cancellation | Opened Stripe Customer Portal and scheduled cancellation at the end of the billing period. | The cancellation was scheduled, but Pro access remained active during the paid period. |
 | 3 | Undo scheduled cancellation | Reversed the scheduled cancellation through the portal. | Stripe and TenantGuard returned to the non-canceling active state. |
 | 4 | Failed recurring payment | Advanced the Stripe test clock to trigger a recurring payment failure. | Stripe recorded the failed invoice and TenantGuard synchronized the Past Due status while retaining Pro access. |
@@ -731,7 +731,7 @@ Verified:
 
 ### Test 4 — Failed recurring payment
 
-A Stripe test clock was used to advance the subscription into a recurring billing attempt.
+A Stripe Sandbox test clock was used to advance the subscription into a recurring billing attempt.
 
 The payment failed.
 
@@ -752,7 +752,7 @@ This verified that a payment failure did not automatically remove Pro access.
 
 ### Test 5 — Payment recovery
 
-The test customer's default payment method was changed to Stripe's successful test card:
+The test customer's default payment method was changed to Stripe's successful Sandbox test card:
 
 ```text
 4242 4242 4242 4242
@@ -1041,7 +1041,7 @@ The Stripe integration is separated into dedicated server-side modules.
 
 ---
 
-# 14. Local development and Stripe test-mode setup
+# 14. Local development and Stripe Sandbox setup
 
 The integration was developed locally using the Stripe CLI in Docker.
 
@@ -1050,7 +1050,7 @@ The integration was developed locally using the Stripe CLI in Docker.
 - Node.js and npm.
 - Docker Desktop.
 - Supabase CLI.
-- Stripe test-mode account.
+- Stripe sandbox account.
 - A configured Stripe Pro monthly Price.
 
 ## Environment variables
@@ -1113,13 +1113,13 @@ The local signing secret is not the production webhook signing secret.
 
 TenantGuard is deployed and operational on Vercel.
 
-The Stripe subscription integration is implemented and verified using Stripe test mode. It supports Checkout, Customer Portal, subscription synchronization, webhook signature verification, and database-backed webhook idempotency.
+The Stripe subscription integration is implemented and verified using Stripe Sandbox. It supports Checkout, Customer Portal, subscription synchronization, webhook signature verification, and database-backed webhook idempotency.
 
 ### Current deployment status
 
 - Application deployed on Vercel.
-- Stripe subscription functionality tested using Stripe test-mode credentials.
-- Documented billing and webhook-hardening scenarios passed in test mode.
+- Stripe subscription functionality tested using TenantGuard sandbox credentials.
+- Documented billing and webhook-hardening scenarios passed in Stripe Sandbox.
 - Broader application and security test cases were also verified against the production deployment.
 - Live Stripe payment processing has not been enabled or claimed.
 - No live customer transactions are claimed.
@@ -1142,7 +1142,7 @@ The Stripe subscription integration is implemented and verified using Stripe tes
 - Additional subscription plans and pricing options.
 - Enhanced subscription reconciliation observability.
 
-These improvements are potential future enhancements, not unfinished requirements for the documented test-mode implementation.
+These improvements are potential future enhancements, not unfinished requirements for the documented Stripe Sandbox implementation.
 
 # 16. What this integration demonstrates
 
@@ -1211,16 +1211,14 @@ The result is a subscription billing implementation that handles the normal cust
 
 **Project:** TenantGuard Stripe Subscription Integration
 
-**Repository:** [Add GitHub repository URL]
+**GitHub Repository:** [https://github.com/Ridoy-Mondol/tenantguard](https://github.com/Ridoy-Mondol/tenantguard)
 
-**Portfolio case study:** [Add portfolio URL]
+**Portfolio Case Study:** [https://ahatashamul.com/portfolio/tenantguard](https://ahatashamul.com/portfolio/tenantguard)
 
-**Demo:** [Add demo URL, if publicly available]
-
-**Environment tested:** Stripe test mode
+**Environment tested:** Stripe Sandbox (TenantGuard sandbox)
 
 **Application deployment:** Vercel production deployment
 
-**Implementation status:** Completed and deployed; Stripe billing verified in test mode.
+**Implementation status:** Completed and deployed; Stripe billing verified in TenantGuard sandbox.
 
-*This is an independent portfolio implementation. Stripe subscription and webhook functionality was verified using test-mode transactions. No claim is made that live customer payments or live production transactions have occurred.*
+*This is an independent portfolio implementation. Stripe subscription and webhook functionality was verified using sandbox transactions. No live customer payments or live production transactions are claimed.*
