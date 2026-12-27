@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, LoadingButton, Panel, usePendingAction } from "./shared";
-import { Brand } from "./app-shell";
+import { Brand, BrandLight } from "./app-shell";
 export type AuthMode = "login" | "signup" | "forgot" | "reset" | "invite-password";
 
 export function PasswordInput({
@@ -623,7 +623,7 @@ export function OnboardingPage() {
     <div className="min-h-screen bg-background">
       <header className="flex flex-wrap items-center justify-between border-b bg-card px-4 pb-4 sm:px-6 sm:pb-0">
         <div className="text-foreground">
-          <Brand />
+          <BrandLight />
         </div>
         <Link href="/" className="flex items-center gap-2 text-xs text-muted-foreground">
           workspace <ArrowUpRight className="size-3.5" />

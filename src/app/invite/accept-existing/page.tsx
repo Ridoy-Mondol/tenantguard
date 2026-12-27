@@ -185,11 +185,14 @@ function AcceptExistingInvitationContent() {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-xl">
         {/* Brand */}
-        <div className="mb-8 flex items-center justify-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <ShieldCheck className="size-5" />
-          </div>
-          <span className="text-xl font-bold tracking-tight">TenantGuard</span>
+        <div className="mb-8 flex items-center justify-center">
+          <Link href="/" aria-label="TenantGuard home">
+            <img
+              src="/brand/TenantGuard-brand-assets/tenantguard-logo-light.svg"
+              alt="TenantGuard"
+              className="h-10 w-auto"
+            />
+          </Link>
         </div>
 
         <div className="rounded-xl border bg-card p-6 shadow-sm sm:p-8">

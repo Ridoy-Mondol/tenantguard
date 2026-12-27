@@ -126,14 +126,38 @@ function getNotificationIcon(type: AppNotification["type"]) {
 
 export function Brand() {
   return (
-    <Link href="/" className="brand">
-      <span className="brand-mark">
-        <ShieldCheck />
-      </span>
+    <Link href="/" className="brand" aria-label="TenantGuard home">
+      <img
+        src="/brand/TenantGuard-brand-assets/tenantguard-logo-dark.svg"
+        alt="TenantGuard"
+        className="brand-logo-full"
+      />
 
-      <span className="sidebar-text">
-        TenantGuard<span className="text-success">.</span>
-      </span>
+      <img
+        src="/brand/TenantGuard-brand-assets/tenantguard-mark.svg"
+        alt=""
+        aria-hidden="true"
+        className="brand-logo-mark"
+      />
+    </Link>
+  );
+}
+
+export function BrandLight() {
+  return (
+    <Link href="/" className="brand" aria-label="TenantGuard home">
+      <img
+        src="/brand/TenantGuard-brand-assets/tenantguard-logo-light.svg"
+        alt="TenantGuard"
+        className="brand-logo-full"
+      />
+
+      <img
+        src="/brand/TenantGuard-brand-assets/tenantguard-mark.svg"
+        alt=""
+        aria-hidden="true"
+        className="brand-logo-mark"
+      />
     </Link>
   );
 }

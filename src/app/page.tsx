@@ -3,7 +3,7 @@ import { pageMetadata } from "./metadata";
 
 export const metadata = pageMetadata(
   "Overview",
-  "Your TenantGuard organization    overview, lead pipeline, team, and sample security status.",
+  "Your TenantGuard organization overview, lead pipeline, team, and account activity.",
 );
 
 export default function HomePage() {
