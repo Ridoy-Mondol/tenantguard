@@ -65,46 +65,69 @@ A major part of TenantGuard involved reviewing and hardening its PostgreSQL secu
 
 ### Security Findings Addressed
 
-| Finding                                 | Remediation                                                                 |
-| --------------------------------------- | --------------------------------------------------------------------------- |
-| Excessive PostgreSQL table privileges   | Revoked unnecessary privileges and restricted grants                        |
+| Finding | Remediation |
+|---|---|
+| Excessive PostgreSQL table privileges | Revoked unnecessary privileges and restricted grants |
 | Excessive PostgreSQL function execution | Restricted `EXECUTE` permissions and preserved required authorization paths |
 
-The database permission fixes were applied and verified locally. The application and security test cases were subsequently executed against the production deployment and passed.
+The database permission fixes were applied and verified locally. Selected RLS policies and tenant-isolation boundaries were also verified through automated PostgreSQL tests. The application and security test cases were subsequently executed against the production deployment and passed.
 
 ---
 
 ## Technology Stack
 
-| Area              | Technologies                               |
-| ----------------- | ------------------------------------------ |
-| Frontend          | Next.js, React, TypeScript                 |
-| Backend           | Next.js App Router, server-side API routes |
-| Database          | Supabase, PostgreSQL                       |
-| Authentication    | Supabase Auth                              |
-| Database Security | PostgreSQL RLS, ACLs, database functions   |
-| Payments          | Stripe Checkout, Customer Portal, Webhooks |
-| Deployment        | Vercel                                     |
-| Local Development | Docker, Supabase CLI                       |
-| Testing           | Vitest, Supabase database linting          |
+| Area | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript |
+| Backend | Next.js App Router, server-side API routes |
+| Database | Supabase, PostgreSQL |
+| Authentication | Supabase Auth |
+| Database Security | PostgreSQL RLS, ACLs, database functions |
+| Payments | Stripe Checkout, Customer Portal, Webhooks |
+| Deployment | Vercel |
+| Local Development | Docker, Supabase CLI |
+| Testing | Vitest, pgTAP, Supabase database linting |
 
 ---
 
 ## Verification and Testing
 
-The project was verified through automated checks, database-level verification, and manual application testing.
+The project was verified through automated application tests, database-level security checks, and manual application testing.
 
-| Verification                                                 | Result                      |
-| ------------------------------------------------------------ | --------------------------- |
-| Automated route-file tests                                   | 16 passed                   |
-| Local database migration and privilege checks                | Passed                      |
-| PostgreSQL function permission checks                        | Passed                      |
-| Supabase schema lint                                         | Passed                      |
-| Application and security test cases on production deployment | Passed, manually executed   |
-| Stripe billing scenarios                                     | 12 passed in Stripe Sandbox |
-| Additional webhook-hardening scenarios                       | 5 passed in Stripe Sandbox  |
+| Verification | Result |
+|---|---|
+| Automated route-file tests (Vitest) | 16 passed |
+| Automated PostgreSQL RLS and tenant-isolation assertions (pgTAP) | 16 passed |
+| Local database migration and privilege checks | Passed |
+| PostgreSQL function permission checks | Passed |
+| Supabase schema lint | Passed |
+| Application and security test cases on production deployment | Passed, manually executed |
+| Stripe billing scenarios | 12 passed in Stripe Sandbox |
+| Additional webhook-hardening scenarios | 5 passed in Stripe Sandbox |
 
-**Testing scope:** The 16 automated Vitest tests verify route-file existence, not application behavior or tenant isolation. Database permission checks were performed separately. The reported production application and security tests were manual. Stripe billing scenarios used Stripe Sandbox transactions; live payment processing has not been enabled or claimed.
+**Automated testing scope:** The 16 Vitest tests verify route-file existence. The separate pgTAP suite contains 16 PostgreSQL assertions covering selected RLS policies and tenant-isolation boundaries, including cross-organization lead access, membership visibility, note visibility, notification ownership, and member restrictions.
+
+These tests do not constitute exhaustive application security testing. Production application and security tests were manual. Stripe billing scenarios used Stripe Sandbox; live payment processing has not been enabled or claimed.
+
+### Run Automated Tests
+
+Run the application route tests:
+
+```powershell
+npm test
+```
+
+Run the local PostgreSQL security tests:
+
+```powershell
+# Install pgTAP in the local database (first-time setup)
+npx supabase db query "CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;"
+
+# Run PostgreSQL tests
+npx supabase test db
+```
+
+The database test command targets the local Supabase database by default. Do not use `--remote` for these tests.
 
 ---
 
@@ -112,15 +135,15 @@ The project was verified through automated checks, database-level verification, 
 
 The detailed case study and technical evidence are available in [`docs/security-case-study/`](docs/security-case-study/).
 
-| Document                                                               | Description                               |
-| ---------------------------------------------------------------------- | ----------------------------------------- |
-| [Case Study](docs/security-case-study/README.md)                       | Project overview and verification summary |
-| [Architecture](docs/security-case-study/architecture.md)               | Application and database architecture     |
-| [Security Audit](docs/security-case-study/security-audit.md)           | Database security audit findings          |
-| [Vulnerability Findings](docs/security-case-study/vulnerabilities.md)  | Identified PostgreSQL permission issues   |
-| [Security Fixes](docs/security-case-study/security-fixes.md)           | Implemented database permission hardening |
-| [Test Results](docs/security-case-study/test-results.md)               | Verification methods and results          |
-| [Stripe Integration](docs/security-case-study/stripe-subscriptions.md) | Subscription and webhook implementation   |
+| Document | Description |
+|---|---|
+| [Case Study](docs/security-case-study/README.md) | Project overview and verification summary |
+| [Architecture](docs/security-case-study/architecture.md) | Application and database architecture |
+| [Security Audit](docs/security-case-study/security-audit.md) | Database security audit findings |
+| [Vulnerability Findings](docs/security-case-study/vulnerabilities.md) | Identified PostgreSQL permission issues |
+| [Security Fixes](docs/security-case-study/security-fixes.md) | Implemented database permission hardening |
+| [Test Results](docs/security-case-study/test-results.md) | Verification methods and results |
+| [Stripe Integration](docs/security-case-study/stripe-subscriptions.md) | Subscription and webhook implementation |
 
 Screenshots documenting the database permission audit and verification are available in [`docs/security-case-study/screenshots/`](docs/security-case-study/screenshots/).
 
@@ -157,23 +180,19 @@ Start the development server:
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open http://localhost:3000.
 
-### Run Tests
-
-```bash
-npm test
-```
+### Additional Checks
 
 Run a TypeScript check:
 
-```bash
+```powershell
 npx tsc --noEmit
 ```
 
 Run the local database schema lint:
 
-```bash
+```powershell
 npx supabase db lint --local
 ```
 
