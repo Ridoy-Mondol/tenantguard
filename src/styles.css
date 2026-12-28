@@ -629,22 +629,6 @@
     color: var(--muted-foreground);
     margin-top: 2px;
   }
-  .security-strip {
-    margin-top: 24px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 17px 20px;
-    background: var(--success-soft);
-    border: 1px solid color-mix(in oklch, var(--success) 18%, var(--card));
-    border-radius: 6px;
-  }
-  .security-strip > svg {
-    color: var(--success);
-    width: 24px;
-    height: 24px;
-    flex-shrink: 0;
-  }
   .footer {
     display: flex;
     justify-content: space-between;
@@ -996,14 +980,6 @@
     .data-table th {
       padding-left: 16px;
       padding-right: 16px;
-    }
-    .security-strip {
-      align-items: flex-start;
-      flex-wrap: wrap;
-      padding: 16px;
-    }
-    .security-strip a {
-      margin-left: 38px;
     }
     .auth-shell {
       grid-template-columns: 1fr;

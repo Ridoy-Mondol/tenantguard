@@ -958,22 +958,6 @@ export function Dashboard() {
         </Panel>
       </div>
 
-      <div className="security-strip">
-        <ShieldCheck />
-        <div className="flex-1">
-          <h2 className="text-xs font-semibold">Organization security</h2>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Organization data access is governed by database-level access policies. This dashboard
-            does not represent a live security test.
-          </p>
-        </div>
-        <Button variant="ghost" asChild className="h-8 px-0 text-xs text-success">
-          <Link href="/security">
-            View security report <ArrowUpRight className="!size-3.5" />
-          </Link>
-        </Button>
-      </div>
-
       <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span>
           Current plan: <strong className="font-medium text-foreground">{subscriptionPlan}</strong>
